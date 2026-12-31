@@ -1,3 +1,6 @@
+node_modules/
+dist/
+.nora-otp*
 /graphify-out/cache/
 /graphify-out/.graphify_root
 /graphify-out/manifest.json

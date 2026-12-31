@@ -1,0 +1,15 @@
+:root {
+  --navy-900: #01143F;
+  --navy-700: #022169;
+  --navy-500: #2F4FA3;
+  --navy-300: #9AACE0;
+  --navy-100: #E3E8F6;
+  --orange-500: #FFAB4C;
+  --orange-700: #A35A00;
+  --color-bg: #F7F8FB;
+  --color-surface: #FFFFFF;
+  --color-text: #0B132B;
+  --font-wordmark: Georgia, "Noto Serif", serif;
+  --font-heading: Jost, "Century Gothic", sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+}

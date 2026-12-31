@@ -1,21 +1,8 @@
 {
-  "0": "dashboard.js",
-  "1": "initWebGLHero",
-  "2": "controller.js",
-  "3": "namespace.js",
-  "4": "sign-in.js",
-  "5": "demo-users.js",
-  "6": "simulator.js",
-  "7": "agent-mode.js",
-  "8": "sidebar.js",
-  "9": "workspace.js",
-  "10": "handback.js",
-  "11": "queue.js",
-  "12": "rules-view.js",
-  "26": "actions.js",
-  "27": "app.js",
-  "28": "js/rules-engine.js",
-  "29": "state.js",
-  "33": "config.js",
-  "37": "data.js"
+  "0": "Dashboard.jsx",
+  "13": "useNora",
+  "14": "Dashboard.jsx",
+  "15": "package.json",
+  "16": "LoginView.jsx",
+  "17": "NoraContext.jsx"
 }
