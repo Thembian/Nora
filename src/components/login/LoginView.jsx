@@ -6,6 +6,7 @@ import { useNora } from '../../state/NoraContext.jsx';
 import { useWebGLHero } from './useWebGLHero.js';
 import noraHorizontalLight from '../../assets/brand/horizontal-light.svg';
 import noraWordmarkLight from '../../assets/brand/wordmark-light.svg';
+import signInBg from '../../assets/sign-in-background.png';
 import samAvatar from '../../assets/avatars/sam.jpg';
 import priyaAvatar from '../../assets/avatars/priya.jpg';
 import davidAvatar from '../../assets/avatars/david.jpg';
@@ -327,6 +328,7 @@ export function LoginView() {
 
           <section className="login-hero" aria-labelledby="login-hero-heading">
             <div className="login-hero-photo" aria-hidden="true">
+              <img src={signInBg} alt="" className="login-hero-bg-img" />
               <canvas ref={canvasRef} id="nora-webgl-hero" className="login-webgl-canvas" />
             </div>
             <div className="login-hero-inner">
