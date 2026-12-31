@@ -1,0 +1,48 @@
+.trace-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.trace-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-size:12px;background:#fff}
+.trace-row.match{background:var(--amber-bg);border-color:var(--amber-bd);font-weight:600}
+.trace-row.pass{color:var(--ink-2)}
+.trace-row.skip{opacity:.55;background:var(--bg)}
+
+/* Visual Infographic (Agent Mode) */
+.infog-top{display:grid;grid-template-columns:185px 1fr 1.85fr;gap:12px;margin-bottom:14px}
+.infog-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.donut-wrap{display:flex;align-items:center;gap:12px}
+.sig-matrix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sig-matrix.sig-matrix-5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.sig-tile{border-radius:3px;padding:8px 6px;text-align:center;border:1px solid var(--border);background:var(--bg);min-width:0;overflow-wrap:anywhere}
+.sig-tile.ok{background:#fff;border-left:3px solid var(--ok);color:#065F46}
+.sig-tile.bad{background:#fff;border-left:3px solid var(--bad);color:#991B1B}
+.sig-tile.warn{background:#fff;border-left:3px solid var(--warn);color:#92400E}
+.sig-tile.heat-1{background:#ECFDF5;color:#047857;border-color:#A7F3D0}
+.sig-tile.heat-2{background:#FFEDD5;color:#9A3412;border-color:#FB923C}
+.sig-tile.heat-3{background:#991B1B;color:#FFFFFF;border-color:#7F1D1D}
+.sig-tile.heat-3 span,.sig-tile.heat-3 b{color:#FFFFFF}
+.sig-tile span{display:block;font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;opacity:.8;margin-top:3px}
+.sig-tile b{display:block;font-size:11.5px;margin-top:1px}
+.thresh-bar{height:8px;border-radius:99px;background:var(--surface-2);position:relative;margin:10px 0 6px;overflow:hidden}
+.thresh-bar>i{display:block;height:100%;border-radius:99px}
+.ent-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
+.ent-tile{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.ent-tile span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.ent-tile b{display:block;font-size:14px;color:var(--ink);margin-top:3px}
+.wf-detail-grid>*,.wf-panel{min-width:0;overflow-wrap:break-word}
+
+/* Workflow Execution Canvas & Trace Inspector */
+/* Compact Single-Line Step Breadcrumb */
+.wf-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
+.wf-sep{color:var(--border-strong);font-family:var(--mono);font-size:13px;user-select:none}
+.wf-crumb{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid transparent;border-bottom:2px solid transparent;border-radius:3px;background:transparent;font-size:11.5px;font-weight:500;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
+.wf-crumb:hover{background:#fff;color:var(--ink)}
+.wf-crumb.done{color:var(--ink-2)}
+.wf-crumb.done .wf-c-mark{color:var(--ok);font-weight:700}
+.wf-crumb.awaiting .wf-c-mark{color:var(--warn);font-size:9px}
+.wf-crumb.running{background:#fff;border-color:var(--navy);color:var(--navy);font-weight:600}
+.wf-crumb.selected{background:#fff;border-color:var(--border);border-bottom:2px solid var(--navy);color:var(--navy);font-weight:600}
+.wf-c-mark{font-family:var(--mono);font-size:11px}
+
+.wf-detail-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-top:10px}
+.wf-panel{background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:12px 14px}
+.wf-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.wf-panel-head b{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.wf-panel-head span.mono{font-size:11px;color:var(--muted)}

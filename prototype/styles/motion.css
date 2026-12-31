@@ -1,0 +1,4 @@
+@media (prefers-reduced-motion: reduce) {
+  .ai-overlay,.ai-shimmer,.ai-sheet{animation:none}
+  .ai-prog-fill,.nav button,.scroll-bar{transition:none}
+}

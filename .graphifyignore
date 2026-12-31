@@ -1,0 +1,5 @@
+# Keep source navigation focused on the NORA application.
+/.agents/
+/.codex/
+/assets/
+/graphify-out/

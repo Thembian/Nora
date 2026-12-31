@@ -1,0 +1,207 @@
+{
+  "communities": {
+    "0": [
+      "scripts_controllers_dispute_actions",
+      "scripts_controllers_dispute_actions_createdisputeactions",
+      "scripts_controllers_dispute_actions_createdisputeactions_approvecase",
+      "scripts_controllers_dispute_actions_createdisputeactions_customeraccept",
+      "scripts_controllers_dispute_actions_createdisputeactions_customerreject",
+      "scripts_controllers_dispute_actions_createdisputeactions_customeruploadevidence",
+      "scripts_controllers_dispute_actions_createdisputeactions_deliveroutbox",
+      "scripts_controllers_dispute_actions_createdisputeactions_rejectcase",
+      "scripts_controllers_dispute_actions_createdisputeactions_retryoutbox",
+      "scripts_controllers_dispute_actions_createdisputeactions_submitnewdispute",
+      "scripts_controllers_dispute_actions_createdisputeactions_updatedrafttext"
+    ],
+    "1": [
+      "scripts_controllers_simulation",
+      "scripts_controllers_simulation_createsimulation",
+      "scripts_controllers_simulation_createsimulation_loadinflow",
+      "scripts_controllers_simulation_createsimulation_pickdispute",
+      "scripts_controllers_simulation_createsimulation_replaysim",
+      "scripts_controllers_simulation_createsimulation_runtimer",
+      "scripts_controllers_simulation_createsimulation_setstage",
+      "scripts_controllers_simulation_createsimulation_stepnext",
+      "scripts_controllers_simulation_createsimulation_stoptimer",
+      "scripts_controllers_simulation_createsimulation_toggleplay",
+      "scripts_controllers_simulation_createsimulation_togglespeed"
+    ],
+    "2": [
+      "scripts_controllers_navigation",
+      "scripts_controllers_navigation_createnavigationactions",
+      "scripts_controllers_navigation_createnavigationactions_defaultviewfor",
+      "scripts_controllers_navigation_createnavigationactions_goview",
+      "scripts_controllers_navigation_createnavigationactions_openworkspace",
+      "scripts_controllers_navigation_createnavigationactions_selectloginrole",
+      "scripts_controllers_navigation_createnavigationactions_signin",
+      "scripts_controllers_navigation_createnavigationactions_signout",
+      "scripts_controllers_navigation_createnavigationactions_switchrole"
+    ],
+    "3": [
+      "scripts_controllers_workspace_actions",
+      "scripts_controllers_workspace_actions_createworkspaceactions",
+      "scripts_controllers_workspace_actions_createworkspaceactions_markread",
+      "scripts_controllers_workspace_actions_createworkspaceactions_savethresholds",
+      "scripts_controllers_workspace_actions_createworkspaceactions_searchqueue",
+      "scripts_controllers_workspace_actions_createworkspaceactions_setqueuefilter",
+      "scripts_controllers_workspace_actions_createworkspaceactions_togglerule",
+      "scripts_controllers_workspace_actions_createworkspaceactions_updaterulepreview"
+    ],
+    "4": [
+      "scripts_pages_disputes_queue",
+      "scripts_pages_disputes_queue_filterqueuecases",
+      "scripts_pages_disputes_queue_renderqueuerows",
+      "scripts_pages_disputes_queue_renderqueuerowshtml",
+      "scripts_pages_disputes_queue_viewqueue"
+    ],
+    "5": [
+      "scripts_core_case_engine",
+      "scripts_core_case_engine_builddraft",
+      "scripts_core_case_engine_evaluaterules",
+      "scripts_core_case_engine_rebuildcases"
+    ],
+    "6": [
+      "scripts_components_dispute_drawer",
+      "scripts_components_dispute_drawer_closedrawer",
+      "scripts_components_dispute_drawer_opennewdisputemodal"
+    ],
+    "7": [
+      "scripts_components_app_shell",
+      "scripts_components_app_shell_renderappshell"
+    ],
+    "8": [
+      "scripts_components_toast",
+      "scripts_components_toast_showtoast"
+    ],
+    "9": [
+      "scripts_core_store",
+      "scripts_core_store_currentuser"
+    ],
+    "10": [
+      "scripts_main",
+      "scripts_main_renderapp"
+    ],
+    "11": [
+      "scripts_namespace",
+      "scripts_namespace_nora"
+    ],
+    "12": [
+      "scripts_pages_audit_and_alerts",
+      "scripts_pages_audit_and_alerts_viewauditspec"
+    ],
+    "13": [
+      "scripts_pages_customer_portal",
+      "scripts_pages_customer_portal_viewportal"
+    ],
+    "14": [
+      "scripts_pages_operations_flow",
+      "scripts_pages_operations_flow_viewflow"
+    ],
+    "15": [
+      "scripts_pages_rules_engine",
+      "scripts_pages_rules_engine_viewrules"
+    ],
+    "16": [
+      "scripts_pages_sign_in",
+      "scripts_pages_sign_in_renderlogin"
+    ],
+    "17": [
+      "config_demo_config"
+    ]
+  },
+  "cohesion": {
+    "0": 0.18181818181818182,
+    "1": 0.36363636363636365,
+    "2": 0.3055555555555556,
+    "3": 0.25,
+    "4": 0.7,
+    "5": 0.8333333333333334,
+    "6": 0.6666666666666666,
+    "7": 1.0,
+    "8": 1.0,
+    "9": 1.0,
+    "10": 1.0,
+    "11": 1.0,
+    "12": 1.0,
+    "13": 1.0,
+    "14": 1.0,
+    "15": 1.0,
+    "16": 1.0,
+    "17": 1.0
+  },
+  "gods": [
+    {
+      "id": "scripts_controllers_dispute_actions_createdisputeactions",
+      "label": "createDisputeActions()",
+      "degree": 10
+    },
+    {
+      "id": "scripts_controllers_simulation_createsimulation",
+      "label": "createSimulation()",
+      "degree": 10
+    },
+    {
+      "id": "scripts_controllers_navigation_createnavigationactions",
+      "label": "createNavigationActions()",
+      "degree": 8
+    },
+    {
+      "id": "scripts_controllers_workspace_actions_createworkspaceactions",
+      "label": "createWorkspaceActions()",
+      "degree": 7
+    },
+    {
+      "id": "scripts_controllers_simulation_createsimulation_runtimer",
+      "label": "runTimer()",
+      "degree": 5
+    },
+    {
+      "id": "scripts_controllers_simulation_createsimulation_setstage",
+      "label": "setStage()",
+      "degree": 5
+    },
+    {
+      "id": "scripts_controllers_simulation_createsimulation_stoptimer",
+      "label": "stopTimer()",
+      "degree": 4
+    },
+    {
+      "id": "scripts_controllers_navigation_createnavigationactions_openworkspace",
+      "label": "openWorkspace()",
+      "degree": 4
+    },
+    {
+      "id": "scripts_pages_disputes_queue_renderqueuerows",
+      "label": "renderQueueRows()",
+      "degree": 4
+    },
+    {
+      "id": "scripts_controllers_simulation_createsimulation_loadinflow",
+      "label": "loadInFlow()",
+      "degree": 3
+    }
+  ],
+  "surprises": [],
+  "questions": [
+    {
+      "type": "verify_inferred",
+      "question": "Are the 9 inferred relationships involving `createDisputeActions()` (e.g. with `approveCase()` and `customerAccept()`) actually correct?",
+      "why": "`createDisputeActions()` has 9 INFERRED edges - model-reasoned connections that need verification."
+    },
+    {
+      "type": "verify_inferred",
+      "question": "Are the 9 inferred relationships involving `createSimulation()` (e.g. with `loadInFlow()` and `pickDispute()`) actually correct?",
+      "why": "`createSimulation()` has 9 INFERRED edges - model-reasoned connections that need verification."
+    },
+    {
+      "type": "verify_inferred",
+      "question": "Are the 5 inferred relationships involving `createNavigationActions()` (e.g. with `goView()` and `selectLoginRole()`) actually correct?",
+      "why": "`createNavigationActions()` has 5 INFERRED edges - model-reasoned connections that need verification."
+    },
+    {
+      "type": "verify_inferred",
+      "question": "Are the 6 inferred relationships involving `createWorkspaceActions()` (e.g. with `markRead()` and `saveThresholds()`) actually correct?",
+      "why": "`createWorkspaceActions()` has 6 INFERRED edges - model-reasoned connections that need verification."
+    }
+  ]
+}

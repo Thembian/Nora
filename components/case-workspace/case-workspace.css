@@ -1,0 +1,26 @@
+/* Case Workspace */
+.step{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:11px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:all .12s;text-align:left}
+.step:hover{border-color:var(--navy);transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+.step.done{border-color:var(--ok-bd);background:linear-gradient(to right,#fff,var(--ok-bg))}
+.step.active{border-color:var(--navy);box-shadow:0 0 0 2px rgba(1,33,105,.1)}
+.step.inspecting{border-color:var(--navy);box-shadow:0 0 0 3px rgba(255,170,77,.45)}
+
+@media(max-width:1180px){.ws-grid{grid-template-columns:1fr}}
+
+.ws-simple{display:grid;grid-template-columns:1.05fr 0.95fr;gap:18px;align-items:start}
+.check-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.chk-pill{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:3px;font-size:12px;font-weight:500;border:1px solid var(--border);background:#fff}
+.chk-pill.ok{border-left:3px solid var(--ok);color:#065F46}
+.chk-pill.bad{border-left:3px solid var(--bad);color:#991B1B}
+.chk-pill.warn{border-left:3px solid var(--warn);color:#92400E}
+
+.ocr-box{margin-top:10px;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#fff}
+.ocr-h{padding:7px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:600}
+.ambig-box{background:var(--escalation-bg);border:1px solid var(--escalation-bd);border-radius:9px;padding:10px 12px;margin-bottom:10px}
+.ambig-opt{width:100%;text-align:left;border:1px solid var(--escalation-bd);background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;transition:all .12s}
+.ambig-opt:hover{border-color:var(--escalation);background:#fff8eb}
+.ambig-opt.on{border-color:var(--escalation);background:#fff8eb;box-shadow:0 0 0 2px rgba(246,166,76,.22)}
+.ambig-opt b{display:block;font-size:12px;color:var(--ink)}
+.ambig-opt span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+
+.ocr-result{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px}

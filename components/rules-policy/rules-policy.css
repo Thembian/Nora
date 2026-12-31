@@ -1,0 +1,49 @@
+/* Rules Engine */
+.sim-box{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+
+/* Immutable Versioned Rulesets, Metadata Grid & Decision Tree */
+.rs-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.rs-item{text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;cursor:pointer;transition:border-color .12s,background .12s}
+.rs-item:hover{border-color:var(--navy);background:var(--bg)}
+.rs-item.on{border:2px solid var(--navy);background:#F8FAFD}
+.rs-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.rs-item-name{font-size:12.5px;font-weight:600;color:var(--ink)}
+.rs-item-sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:3px}
+
+.rs-meta-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:1100px){.rs-meta-grid{grid-template-columns:repeat(2,1fr)}}
+.rs-meta-cell{padding:8px 10px;border:1px solid var(--border);border-radius:3px;background:var(--bg)}
+.rs-meta-cell span{display:block;font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:2px}
+.rs-meta-cell b{display:block;font-size:12px;color:var(--ink);font-weight:600;line-height:1.35}
+
+/* Symmetric Centered L1-Left / L2-Right Branching Decision Tree */
+.stree-wrap{padding:16px 18px 22px;background:var(--bg);overflow-x:auto}
+.stree-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.stree-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stree-root-row{display:flex;justify-content:center}
+.stree-root{padding:8px 18px;background:#04163d;color:#fff;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;border-radius:3px}
+.stree-stem-center{width:2px;height:18px;background:var(--navy);margin:0 auto}
+.stree-row{display:grid;grid-template-columns:1fr 310px 1fr;gap:0;align-items:start;min-width:860px}
+.stree-center{display:flex;flex-direction:column;align-items:center}
+.stree-q{width:100%;padding:10px 12px;background:#fff;border:1px solid var(--border-strong);border-radius:var(--radius);transition:border-color .15s,box-shadow .15s}
+.stree-q.pass{border-color:var(--navy);background:#F8FAFD}
+.stree-q.match{border:2px solid var(--ok);background:#F0FDF4}
+.stree-q-top{display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:3px;flex-wrap:wrap}
+.stree-q-cond{font-size:11.5px;color:var(--ink-2)}
+.stree-no{border-left:2px solid var(--border-strong);padding:5px 0 5px 8px;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--muted);margin-left:18px;align-self:center}
+.stree-no.active{border-left-color:var(--navy);color:var(--navy)}
+.stree-side{display:flex;align-items:center;padding-top:4px}
+.stree-side.left{justify-content:flex-end}
+.stree-side.right{justify-content:flex-start}
+.stree-conn{width:76px;height:44px;flex:none;position:relative;display:flex;align-items:center;justify-content:center}
+.stree-svg{width:100%;height:44px;display:block}
+.stree-yes{position:absolute;top:2px;font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--muted);background:var(--bg);padding:0 4px}
+.stree-yes.on{color:var(--ink)}
+.stree-leaf{flex:1;max-width:240px;padding:9px 11px;border-radius:var(--radius);border:1px solid var(--border);background:#fff}
+.stree-leaf.l1{border-left:3px solid var(--navy)}
+.stree-leaf.l2{border-left:3px solid var(--escalation)}
+.stree-leaf.match{border:2px solid var(--ok);background:#ECFDF5}
+.stree-leaf b{display:block;font-size:12px;color:var(--ink);margin-bottom:2px}
+.stree-leaf span{display:block;font-size:11px;color:var(--muted)}
+.stree-default{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;background:#fff;border:1px solid var(--border-strong);border-left:3px solid var(--ok);border-radius:var(--radius);font-size:12px}
+.stree-default.match{border:2px solid var(--ok);background:#ECFDF5}

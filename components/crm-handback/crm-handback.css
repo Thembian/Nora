@@ -1,0 +1,3 @@
+.stars{display:flex;gap:8px;margin:10px 0}
+.star-btn{width:38px;height:38px;border-radius:8px;border:1px solid var(--border-strong);background:#fff;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s}
+.star-btn.on{background:var(--amber-bg);border-color:var(--amber);color:#B45309}

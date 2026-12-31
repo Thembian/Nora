@@ -1,0 +1,31 @@
+/* Intake & Flow Simulator */
+.sim-layout{display:grid;grid-template-columns:1.05fr 0.95fr;gap:18px;align-items:start}
+@media(max-width:1100px){.sim-layout{grid-template-columns:1fr}}
+.preset-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.preset-chips button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.preset-chips button:hover{border-color:var(--navy);color:var(--navy);background:#EFF6FF}
+.preset-chips button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.fmt-tabs{display:inline-flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:8px;border:1px solid var(--border)}
+.fmt-tabs button{border:0;background:transparent;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.fmt-tabs button.on{background:#fff;color:var(--navy);box-shadow:var(--shadow-sm)}
+.crm-code{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:11px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--ink-2);max-height:200px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
+
+/* Nora Triage Stage — Northbridge Precision Ledger */
+.ai-overlay{position:fixed;inset:0;z-index:999;background-color:var(--bg);background-image:linear-gradient(to right,var(--border) 1px,transparent 1px),linear-gradient(to bottom,var(--border) 1px,transparent 1px);background-size:24px 24px;display:flex;align-items:center;justify-content:center;padding:24px;animation:aiFadeIn .22s ease-out}
+@keyframes aiFadeIn{from{opacity:0}to{opacity:1}}
+.ai-sheet{width:100%;max-width:620px;background:#fff;border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow-md);overflow:hidden;text-align:center}
+.ai-sheet-top{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#04163d;color:#fff;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid #f6a64c}
+.ai-sheet-body{padding:22px 30px 28px}
+.ai-canvas-wrap{position:relative;width:100%;height:250px;overflow:hidden;margin-bottom:10px}
+.ai-canvas-wrap canvas{display:block;width:100%;height:100%}
+.ai-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:10px}
+.ai-pills span{font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);padding:5px 6px;border-radius:2px;background:var(--bg);border:1px solid var(--border);transition:all .2s ease}
+.ai-pills span.act{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
+.ai-pills span.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-bd)}
+.ai-prog-track{width:100%;height:2px;background:var(--border);margin-bottom:18px;overflow:hidden}
+.ai-prog-fill{height:100%;width:0%;background:var(--navy);transition:width .15s linear,background .25s ease}
+.ai-prog-fill.done{background:var(--ok)}
+.ai-shimmer{font-family:var(--serif);font-weight:400;font-size:24px;line-height:1.25;letter-spacing:-.01em;color:var(--ink);margin:0}
+.ai-shimmer.done{color:var(--ok)}
+.ai-sub{margin:6px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--muted);min-height:18px}
+.ai-chirp{margin-top:16px;padding:10px 14px;border-radius:2px;background:#fff;border:1px solid var(--border);border-left:3px solid var(--ok);color:var(--ink);font-size:13px;line-height:1.5;text-align:left}
