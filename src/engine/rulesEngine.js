@@ -56,8 +56,15 @@ export function getAiLegalReview(c) {
   return 'Clear';
 }
 
+export function getCategoryRuleset(c, state) {
+  const list = Array.isArray(state?.categoryRulesets) ? state.categoryRulesets : [];
+  if (!c?.cardType || !list.length) return null;
+  return list.find(cat => cat.category === c.cardType) || null;
+}
+
 export function evalSingleRule(r, c, rs, state) {
-  const thr = rs ? rs.l2Threshold : state.l2Threshold;
+  const catRule = getCategoryRuleset(c, state);
+  const thr = rs ? rs.l2Threshold : (catRule ? catRule.l2Threshold : state.l2Threshold);
   const pcap = rs ? rs.platinumCap : (state.platinumCap || 300);
   const f = r.field;
   if (f === 'identity_verified') {
@@ -83,6 +90,7 @@ export function evalSingleRule(r, c, rs, state) {
     return { hit: sn === String(r.value), val: sn };
   }
   if (f === 'segment') return { hit: c.segment === String(r.value), val: c.segment };
+  if (f === 'card_type') return { hit: c.cardType === String(r.value), val: c.cardType || 'Standard Checking' };
   return { hit: true, val: 'Default' };
 }
 
@@ -91,7 +99,9 @@ export function evalRule(c, thresholdOverride, customRs, state) {
   if (!active || !Array.isArray(active.rules)) {
     return { id: 'R8', queue: 'L1', label: 'Standard Maker-Checker Review' };
   }
-  const rs = Object.assign({}, active, thresholdOverride !== undefined ? { l2Threshold: thresholdOverride } : {});
+  const catRule = thresholdOverride === undefined ? getCategoryRuleset(c, state) : null;
+  const effThreshold = thresholdOverride !== undefined ? thresholdOverride : (catRule ? catRule.l2Threshold : undefined);
+  const rs = Object.assign({}, active, effThreshold !== undefined ? { l2Threshold: effThreshold } : {});
   for (const r of rs.rules) {
     if (evalSingleRule(r, c, rs, state).hit) {
       const lbl = r.id === 'R4' ? `Amount >= $${rs.l2Threshold} Threshold`

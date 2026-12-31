@@ -9,11 +9,70 @@ import {
   getSentiment
 } from '../../engine/rulesEngine.js';
 import { useNora } from '../../state/NoraContext.jsx';
-import { esc, money } from '../../utils/format.js';
+import { money } from '../../utils/format.js';
 import { SentimentBadge, SentimentHeatmap } from '../shared/SentimentUI.jsx';
+import { BackButton } from '../shared/BackButton.jsx';
+
+const R = 'var(--radius-control, 9px)';
+const cleanDash = (s) => (typeof s === 'string' ? s.replace(/â€”/g, '—') : s);
+
+const dotStyle = (color) => ({
+  display: 'inline-block',
+  width: 7,
+  height: 7,
+  borderRadius: '50%',
+  background: color,
+  flexShrink: 0
+});
+
+const sectionCard = {
+  background: '#FFFFFF',
+  border: '1px solid #E5E9F0',
+  borderRadius: 14,
+  overflow: 'hidden'
+};
+
+function KeyValueList({ rows }) {
+  return (
+    <dl style={{ margin: 0, borderTop: '1px solid #EEF1F6' }}>
+      {rows.map(([label, value, tone]) => (
+        <div
+          key={label}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            padding: '11px 0',
+            borderBottom: '1px solid #F1F5F9',
+            fontSize: 13
+          }}
+        >
+          <dt style={{ color: '#64748B', fontWeight: 500 }}>{label}</dt>
+          <dd
+            style={{
+              margin: 0,
+              fontWeight: 600,
+              color: tone === 'bad' ? '#B91C1C' : tone === 'warn' ? '#B45309' : tone === 'ok' ? '#047857' : '#0F172A',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              textAlign: 'right',
+              fontVariantNumeric: 'tabular-nums'
+            }}
+          >
+            {tone ? <span style={dotStyle(tone === 'bad' ? '#DC2626' : tone === 'warn' ? '#D97706' : '#059669')} aria-hidden="true" /> : null}
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export function AgentTrace() {
   const { state, patchState, go, flagTechException } = useNora();
+  const isAdmin = state.role === 'RULES';
   const c = state.cases.find(x => x.id === state.agentCaseId) || state.cases[0];
 
   useEffect(() => {
@@ -31,12 +90,34 @@ export function AgentTrace() {
 
   if (!c) {
     return (
-      <div className="card">
-        <div className="card-b" style={{ textAlign: 'center', padding: '40px 20px' }}>
-          <h3 style={{ margin: '0 0 8px' }}>No Disputes to Inspect</h3>
-          <p style={{ margin: '0 0 14px', color: 'var(--muted)' }}>Import disputes from CRM Intake first.</p>
-          <button type="button" className="btn pri" onClick={() => go('simulator')}>Go to CRM Intake →</button>
-        </div>
+      <div style={{ ...sectionCard, padding: '56px 24px', textAlign: 'center', fontFamily: "var(--font-body, 'Inter', system-ui, -apple-system, sans-serif)" }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600, color: '#01143F' }}>No disputes to inspect</h2>
+        <p style={{ margin: '0 0 18px', fontSize: 14, color: '#64748B' }}>
+          {isAdmin
+            ? 'Load sample disputes in Admin Intake to inspect Nora’s step-by-step trace.'
+            : 'Waiting for an administrator to ingest disputes from CRM.'}
+        </p>
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={() => go('intake')}
+            style={{
+              height: 36,
+              padding: '0 16px',
+              borderRadius: R,
+              border: 0,
+              background: '#01143F',
+              color: '#FFFFFF',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            Go to Intake →
+          </button>
+        ) : (
+          <BackButton label="Back to Disputes" onClick={() => go('queue')} style={{ alignSelf: 'center' }} />
+        )}
       </div>
     );
   }
@@ -49,55 +130,55 @@ export function AgentTrace() {
   const sel = state.agentSelected ?? 0;
   const crmTicket = 'CRM-' + c.id.replace('DSP-', '');
   const confScore = c.ambiguity ? 0.715 : c.attachment ? 0.928 : 0.964;
+  const confPct = Math.round(confScore * 100);
 
   const nodes = [
     {
+      short: 'Intake',
       title: 'CRM Dispute Intake',
       checks: '3/3 passed',
       conclusion: `Accepted ${c.id} as an eligible transaction dispute from ${c.channel} (${c.lang}) with CRM priority "${c.crmCriticality}".`
     },
     {
-      title: 'Document Extraction & ID',
-      checks: `${c.crmVerified && c.sysVerified ? '2/2 ID' : '1/2 ID'}`,
-      conclusion: `Extracted "${c.reason}" for ${money(c.amount)} (${c.lang}) at ${(confScore * 100).toFixed(1)}% confidence and ${c.crmVerified && c.sysVerified ? 'verified dual-layer identity' : 'flagged an identity mismatch'}.`
+      short: 'Extract & ID',
+      title: 'Extraction & Identity',
+      checks: c.crmVerified && c.sysVerified ? '2/2 verified' : '1/2 verified',
+      conclusion: `Extracted "${c.reason}" for ${money(c.amount)} (${c.lang}) at ${(confScore * 100).toFixed(1)}% confidence. ${c.crmVerified && c.sysVerified ? 'Dual-layer identity verified.' : 'Identity mismatch flagged.'}`
     },
     {
+      short: 'Risk & Policy',
       title: 'Risk & Policy Assessment',
       checks: '5/5 evaluated',
-      conclusion: `Assessed Legal Risk as ${c.legalRisk}, Evidence as ${c.evidenceComplete ? 'Complete' : 'Incomplete'}, and CRM Discrepancy as ${c.recordConflict ? 'Detected' : 'None'}.`
+      conclusion: `Legal risk: ${c.legalRisk}. Evidence: ${c.evidenceComplete ? 'Complete' : 'Incomplete'}. CRM discrepancy: ${c.recordConflict ? 'Detected' : 'None'}.`
     },
     {
+      short: 'Routing',
       title: 'Policy Routing Engine',
-      checks: '7 rules checked',
-      conclusion: `External bank policy rules matched "${r.label}" and assigned queue ${qTarget}.`
+      checks: 'First-match',
+      conclusion: `Policy rule matched "${r.label}" and assigned queue ${qTarget}.`
     },
     {
+      short: 'Draft',
       title: 'Response Preparation',
       checks: '4/4 passed',
-      conclusion: `Drafted a ${c.lang} response using the ${c.legalRisk === 'High' ? 'Neutral Legal Acknowledgment' : c.cardAction ? 'Unauthorized Card Guidance' : !c.evidenceComplete ? 'Missing Evidence Request' : 'Standard Resolution'} template and passed all safety checks.`
+      conclusion: `Drafted a ${c.lang} reply using the ${c.legalRisk === 'High' ? 'Neutral Legal Acknowledgment' : c.cardAction ? 'Unauthorized Card Guidance' : !c.evidenceComplete ? 'Missing Evidence Request' : 'Standard Resolution'} template.`
     },
     {
-      title: 'Human Review & CRM Handback',
-      checks: 'Gate Ready',
-      conclusion: `Held at human review gate for ${qTarget} action before syncing back to Northbridge CRM.`
+      short: 'Human gate',
+      title: 'Human Review & Handback',
+      checks: 'Gate ready',
+      conclusion: `Held at human review gate for ${qTarget} action before queuing back to Northbridge CRM.`
     }
   ];
 
   const cur = nodes[sel] || nodes[0];
   const bucket = classifyBucket(c);
+  const bucketColor = bucket === 'red' ? '#DC2626' : bucket === 'amber' ? '#D97706' : '#059669';
+  const bucketLabel = bucket === 'red' ? 'Urgent' : bucket === 'amber' ? 'Review' : 'Easy';
   const idOk = c.crmVerified && c.sysVerified;
-  let msgHtml = esc(c.msg);
-  if (c.legalTrigger) {
-    msgHtml = msgHtml.replace(esc(c.legalTrigger.quote), `<mark class="hl">${esc(c.legalTrigger.quote)}</mark>`);
-  }
-  msgHtml = msgHtml.replace(/\$[0-9,]+(?:\.[0-9]{1,2})?/g, m => `<mark class="hl-amt">${m}</mark>`);
   const qLabel = qTarget === 'L1' ? 'Specialist (L1)' : qTarget === 'L2' ? 'Manager (L2)' : qTarget;
-  const confPct = Math.round(confScore * 100);
-  const dash = 138.2;
-  const dashOffset = (dash * (1 - confScore)).toFixed(1);
-  const barPct = Math.min(100, Math.max(8, Math.round((c.amount / Math.max(state.l2Threshold * 2, c.amount)) * 100)));
   const overLimit = c.amount >= state.l2Threshold;
-
+  const barPct = Math.min(100, Math.max(6, Math.round((c.amount / Math.max(state.l2Threshold * 2, c.amount)) * 100)));
   const sent = getSentiment(c);
   const rep = getReputationalRisk(c);
   const legRev = getAiLegalReview(c);
@@ -106,72 +187,89 @@ export function AgentTrace() {
     if (sel === 0) {
       return (
         <>
-          <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Intake Summary:</b> {cur.conclusion}</div></div>
-          <div className="ent-grid">
-            <div className="ent-tile"><span>CRM Ticket</span><b className="mono">{crmTicket}</b></div>
-            <div className="ent-tile"><span>Channel &amp; Locale</span><b>{c.channel} · {c.lang}</b></div>
-            <div className="ent-tile"><span>CRM Priority Tag</span><b>{c.crmCriticality} (Authoritative)</b></div>
-            <div className="ent-tile"><span>Duplicate Check</span><b style={{ color: 'var(--ok)' }}>0 Duplicates Merged</b></div>
-          </div>
-          <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--ink-2)' }}>
-            <b>Filtered Upstream:</b> Non-disputes (password resets, compliments, inquiries) are excluded by CRM before reaching this console.
-          </div>
+          <p style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55, color: '#334155' }}>{cur.conclusion}</p>
+          <KeyValueList rows={[
+            ['CRM ticket', crmTicket],
+            ['Channel & locale', `${c.channel} · ${c.lang}`],
+            ['CRM priority tag', `${c.crmCriticality} (authoritative)`],
+            ['Duplicate check', '0 duplicates merged', 'ok']
+          ]} />
+          <p style={{ margin: '14px 0 0', fontSize: 12, color: '#64748B' }}>
+            Non-disputes (password resets, compliments, general inquiries) are filtered upstream by CRM before intake.
+          </p>
         </>
       );
     }
     if (sel === 1) {
       return (
         <>
-          <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Extraction Summary:</b> {cur.conclusion}</div></div>
-          <div className="ent-grid">
-            <div className="ent-tile"><span>Dispute Type</span><b>{c.reason}</b></div>
-            <div className="ent-tile"><span>Extracted Amount</span><b className="mono" style={{ color: 'var(--navy)' }}>{money(c.amount)}</b></div>
-            <div className="ent-tile"><span>Product Tier</span><b>{c.cardType || 'Standard Checking'}</b></div>
-            <div className="ent-tile"><span>Dispute Splits</span><b>{c.children.length ? `${c.children.length} Child Cases` : 'Single Dispute'}</b></div>
-          </div>
-          <div className="sig-matrix" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
-            <div className={`sig-tile ${c.crmVerified ? 'ok' : 'bad'}`}><div>{c.crmVerified ? '✓' : '✗'}</div><span>Layer 1 · CRM Contact</span><b>{c.crmVerified ? 'Verified' : 'Unverified'}</b></div>
-            <div className={`sig-tile ${c.sysVerified ? 'ok' : 'bad'}`}><div>{c.sysVerified ? '✓' : '✗'}</div><span>Layer 2 · Account Holder</span><b>{c.sysVerified ? 'Matched' : 'Mismatch'}</b></div>
-          </div>
+          <p style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55, color: '#334155' }}>{cur.conclusion}</p>
+          <KeyValueList rows={[
+            ['Dispute type', c.reason],
+            ['Extracted amount', money(c.amount)],
+            ['Product tier', c.cardType || 'Standard Checking'],
+            ['Dispute splits', c.children?.length ? `${c.children.length} child cases` : 'Single dispute'],
+            ['Layer 1 · CRM contact', c.crmVerified ? 'Verified' : 'Unverified', c.crmVerified ? 'ok' : 'bad'],
+            ['Layer 2 · Account holder', c.sysVerified ? 'Matched' : 'Mismatch', c.sysVerified ? 'ok' : 'bad']
+          ]} />
         </>
       );
     }
     if (sel === 2) {
       return (
-        <>
-          <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Nora's Risk Summary:</b> {cur.conclusion}</div></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#334155' }}>{cur.conclusion}</p>
           <SentimentHeatmap c={c} />
-          <div className="sig-matrix sig-matrix-5" style={{ marginTop: 8 }}>
-            <div className={`sig-tile ${c.legalRisk === 'High' ? 'bad' : 'ok'}`}><div>{c.legalRisk === 'High' ? '!' : 'OK'}</div><span>Legal Review</span><b>{legRev}</b></div>
-            <div className={`sig-tile ${rep.level === 'High' ? 'bad' : rep.level === 'Medium' ? 'warn' : 'ok'}`}><div>{rep.level === 'High' ? 'HIGH' : rep.level === 'Medium' ? 'MED' : 'OK'}</div><span>Reputational Risk</span><b>{rep.level}</b></div>
-            <div className={`sig-tile ${c.evidenceComplete ? 'ok' : 'warn'}`}><div>{c.evidenceComplete ? 'OK' : '!'}</div><span>Proof</span><b>{c.evidenceComplete ? 'Complete' : 'Missing'}</b></div>
-            <div className={`sig-tile ${c.recordConflict ? 'bad' : 'ok'}`}><div>{c.recordConflict ? '!' : 'OK'}</div><span>Bank Record</span><b>{c.recordConflict ? 'Conflict' : 'Matches'}</b></div>
-            <div className="sig-tile ok"><div>OK</div><span>Card Policy</span><b>{c.cardAction === 'provide_block_links' ? 'Self-Block' : 'Standard'}</b></div>
-          </div>
+          <KeyValueList rows={[
+            ['Legal review', legRev, c.legalRisk === 'High' ? 'bad' : 'ok'],
+            ['Reputational risk', rep.level, rep.level === 'High' ? 'bad' : rep.level === 'Medium' ? 'warn' : 'ok'],
+            ['Supporting proof', c.evidenceComplete ? 'Complete' : 'Missing', c.evidenceComplete ? 'ok' : 'warn'],
+            ['CRM reconciliation', c.recordConflict ? 'Discrepancy flagged' : 'Matches CRM', c.recordConflict ? 'bad' : 'ok'],
+            ['Card policy', c.cardAction === 'provide_block_links' ? 'Self-block guidance' : 'Standard', 'ok']
+          ]} />
           {rep.level !== 'Low' && (
-            <div className={`alert ${rep.level === 'High' ? 'bad' : 'warn'}`} style={{ marginTop: 10 }}>
-              <div><b>Reputational Risk Flag:</b> {rep.note}</div>
-            </div>
+            <p style={{ margin: 0, fontSize: 12, color: rep.level === 'High' ? '#B91C1C' : '#92400E', lineHeight: 1.5 }}>
+              <b>Reputational note:</b> {rep.note}
+            </p>
           )}
-          <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--ink-2)' }}>
-            <b>CRM Reconciliation Signal:</b> {c.recordConflict ? 'CRM flagged a discrepancy requiring review.' : 'No discrepancy flagged by CRM.'}
-          </div>
-        </>
+        </div>
       );
     }
     if (sel === 3) {
+      const trace = buildRuleTrace(c, state.l2Threshold, null, state);
       return (
         <>
-          <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Routing Decision:</b> {r.label} → <b>{qLabel}</b></div></div>
-          <ul className="trace-list" style={{ marginTop: 8 }}>
-            {buildRuleTrace(c, state.l2Threshold, null, state).map(tr => (
-              <li className={`trace-row ${tr.st}`} key={tr.id}>
-                <span><b>{tr.cond}</b> <span style={{ color: 'var(--muted)' }}>({tr.val})</span></span>
-                <span className={`badge ${tr.st === 'match' ? 'b-amber' : tr.st === 'pass' ? 'b-ok' : 'b-slate'}`}>
-                  {tr.st === 'match' ? `▶ Matched → ${tr.out}` : tr.st === 'pass' ? '✓ False' : 'Skipped'}
-                </span>
-              </li>
-            ))}
+          <p style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55, color: '#334155' }}>
+            First matching policy rule: <b style={{ color: '#01143F' }}>{r.label}</b> → <b style={{ color: '#01143F' }}>{qLabel}</b>
+          </p>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid #EEF1F6' }}>
+            {trace.map(tr => {
+              const matched = tr.st === 'match';
+              const skipped = tr.st !== 'match' && tr.st !== 'pass';
+              return (
+                <li
+                  key={tr.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '10px 0',
+                    borderBottom: '1px solid #F1F5F9',
+                    fontSize: 13,
+                    opacity: skipped ? 0.55 : 1
+                  }}
+                >
+                  <span style={{ color: matched ? '#01143F' : '#334155', fontWeight: matched ? 600 : 400 }}>
+                    {tr.cond} <span style={{ color: '#64748B', fontWeight: 400 }}>({tr.val})</span>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', color: matched ? '#B45309' : skipped ? '#64748B' : '#047857' }}>
+                    <span style={dotStyle(matched ? '#D97706' : skipped ? '#94A3B8' : '#059669')} aria-hidden="true" />
+                    {matched ? `Matched → ${tr.out}` : skipped ? 'Skipped' : 'False'}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
       );
@@ -179,145 +277,269 @@ export function AgentTrace() {
     if (sel === 4) {
       return (
         <>
-          <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Drafting Summary:</b> {cur.conclusion}</div></div>
-          <div className="sig-matrix" style={{ marginTop: 8 }}>
-            <div className="sig-tile ok"><div>✓</div><span>Amount</span><b>{money(c.amount)}</b></div>
-            <div className="sig-tile ok"><div>✓</div><span>Language</span><b>{c.lang}</b></div>
-            <div className="sig-tile ok"><div>✓</div><span>Safety</span><b>No Fault</b></div>
-            <div className="sig-tile ok"><div>✓</div><span>Send Gate</span><b>Human Only</b></div>
-          </div>
-          <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--ink-2)', whiteSpace: 'pre-wrap', maxHeight: 130, overflow: 'auto' }}>
-            {c.draft}
+          <p style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55, color: '#334155' }}>{cur.conclusion}</p>
+          <KeyValueList rows={[
+            ['Amount cited', money(c.amount), 'ok'],
+            ['Language', c.lang, 'ok'],
+            ['Fault / liability check', 'Neutral wording passed', 'ok'],
+            ['Delivery gate', 'Human approval required', 'ok']
+          ]} />
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #EEF1F6', fontSize: 13, lineHeight: 1.6, color: '#1E293B', whiteSpace: 'pre-wrap', maxHeight: 180, overflowY: 'auto' }}>
+            {cleanDash(c.draft)}
           </div>
         </>
       );
     }
     return (
       <>
-        <div className="alert blue" style={{ margin: '8px 0 10px' }}><div><b>Human Gate:</b> {cur.conclusion}</div></div>
-        <div className="ent-grid">
-          <div className="ent-tile"><span>Current Step</span><b style={{ color: 'var(--navy)' }}>{qLabel}</b></div>
-          <div className="ent-tile"><span>Claimed By</span><b>{c.claimedBy || 'Unclaimed'}</b></div>
-          <div className="ent-tile"><span>Case Version</span><b className="mono">v{c.version}</b></div>
-          <div className="ent-tile"><span>CRM Delivery</span><b>{c.status === 'delivered' ? 'Delivered' : c.status === 'crm_handback' ? 'Queued' : 'Awaiting Approval'}</b></div>
-        </div>
-        <div style={{ marginTop: 10, padding: '9px 11px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--ink-2)' }}>
-          <b>CRM Handback Rule:</b> Nothing is sent directly from this app — approved replies are queued for CRM after recipient verification.
-        </div>
+        <p style={{ margin: '0 0 14px', fontSize: 13, lineHeight: 1.55, color: '#334155' }}>{cur.conclusion}</p>
+        <KeyValueList rows={[
+          ['Assigned queue', qLabel],
+          ['Claimed by', c.claimedBy || 'Unclaimed'],
+          ['Case version', `v${c.version || 1}`],
+          ['CRM delivery', c.status === 'delivered' ? 'Delivered' : c.status === 'crm_handback' ? 'Queued' : 'Awaiting approval']
+        ]} />
+        <p style={{ margin: '14px 0 0', fontSize: 12, color: '#64748B' }}>
+          Nothing is sent directly from NORA — approved replies are queued for CRM after recipient verification.
+        </p>
       </>
     );
   };
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="card-h" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="btn sm" onClick={() => go('workspace', c.id)}>← Back to Case</button>
-          <h3>Nora Visual Summary</h3>
-          <span className={`badge ${bucket === 'red' ? 'b-bad' : bucket === 'amber' ? 'b-amber' : 'b-ok'}`}>{bucket.toUpperCase()} BUCKET</span>
-          <SentimentBadge c={c} />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20, fontFamily: "var(--font-body, 'Inter', system-ui, -apple-system, sans-serif)" }}>
+      {/* Header */}
+      <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <BackButton label="Back to case" onClick={() => go('workspace', c.id)} style={{ marginBottom: 12 }} />
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#64748B', marginBottom: 4 }}>
+            Audit &amp; Transparency · Steps 01–12
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: 32, lineHeight: 1.12, fontWeight: 700, letterSpacing: '-0.03em', color: '#01143F' }}>
+              AI trace<span style={{ color: '#FFAB4C' }}>.</span>
+            </h1>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#0F172A' }}>
+              <span style={dotStyle(bucketColor)} aria-hidden="true" />
+              {bucketLabel}
+            </span>
+            <SentimentBadge c={c} />
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select className="btn sm" value={c.id} onChange={e => patchState({ agentCaseId: e.target.value, agentSelected: 0 })}>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <select
+            aria-label="Select dispute case"
+            value={c.id}
+            onChange={e => patchState({ agentCaseId: e.target.value, agentSelected: 0 })}
+            style={{
+              height: 34,
+              padding: '0 10px',
+              borderRadius: R,
+              border: '1px solid #D8DEE9',
+              background: '#FFFFFF',
+              color: '#01143F',
+              fontSize: 12,
+              fontWeight: 500,
+              fontVariantNumeric: 'tabular-nums'
+            }}
+          >
             {state.cases.map(x => (
               <option key={x.id} value={x.id}>{x.id} · {x.rawId} ({money(x.amount)})</option>
             ))}
           </select>
-          <button type="button" className="btn sm fb-flag" onClick={() => flagTechException(c.id)}>Report AI Error</button>
+          <button
+            type="button"
+            onClick={() => flagTechException(c.id)}
+            style={{
+              height: 34,
+              padding: '0 12px',
+              borderRadius: R,
+              border: '1px solid #FECACA',
+              background: '#FFFFFF',
+              color: '#B91C1C',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            Report AI error
+          </button>
         </div>
-      </div>
+      </header>
 
-      <div className="card-b">
-        <nav className="wf-crumbs" aria-label="Nora Processing Steps">
-          {nodes.map((n, i) => {
-            const isDone = isPlaying ? i < st : i < verifiedUpTo;
-            const isRun = isPlaying && i === st && st < 5;
-            const isWait = !isPlaying && !isDone && c.status === 'open';
-            const cls = (isRun ? 'running ' : isDone ? 'done ' : isWait ? 'awaiting ' : '') + (sel === i ? 'selected' : '');
-            const mark = isDone ? '✓' : isWait ? '●' : `${i + 1}.`;
-            return (
-              <React.Fragment key={n.title}>
-                {i > 0 && <span className="wf-sep" aria-hidden="true">›</span>}
-                <button type="button" className={`wf-crumb ${cls}`} onClick={() => patchState({ agentSelected: i })}>
-                  <span className="wf-c-mark">{mark}</span>
-                  <span>{i + 1}. {n.title}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </nav>
-
-        <div className="infog-top">
-          <div className="infog-card">
-            <div className="donut-wrap">
-              <svg width="54" height="54" viewBox="0 0 54 54">
-                <circle cx="27" cy="27" r="22" fill="none" stroke="var(--surface-2)" strokeWidth="5" />
-                <circle
-                  cx="27"
-                  cy="27"
-                  r="22"
-                  fill="none"
-                  stroke={confPct >= 85 ? 'var(--ok)' : 'var(--warn)'}
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeDasharray={dash}
-                  strokeDashoffset={dashOffset}
-                  transform="rotate(-90 27 27)"
-                />
-                <text x="27" y="31" textAnchor="middle" fontSize="11.5" fontWeight="700" fontFamily="JetBrains Mono,monospace" fill="var(--ink)">{confPct}%</text>
-              </svg>
-              <div>
-                <div style={{ fontSize: 10.5, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>Nora Confidence</div>
-                <b style={{ fontSize: 13.5, color: 'var(--ink)' }}>{confPct >= 85 ? 'High Certainty' : 'Needs Choice'}</b>
-              </div>
-            </div>
-          </div>
-
-          <div className="infog-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 10.5, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
-                Amount vs. Manager Limit ({money(state.l2Threshold)})
+      {/* Frosted-glass 6-step tray */}
+      <nav
+        aria-label="Nora processing steps"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+          gap: 6,
+          padding: 6,
+          background: 'linear-gradient(180deg, rgba(220, 228, 240, 0.65) 0%, rgba(235, 240, 248, 0.78) 100%)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          border: '1px solid #C5CFE0',
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(1, 20, 63, 0.05)',
+          borderRadius: 15
+        }}
+      >
+        {nodes.map((n, i) => {
+          const isDone = isPlaying ? i < st : i < verifiedUpTo;
+          const active = sel === i;
+          return (
+            <button
+              key={n.title}
+              type="button"
+              onClick={() => patchState({ agentSelected: i })}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '11px 12px',
+                borderRadius: 10,
+                border: active ? '1px solid rgba(100, 116, 139, 0.42)' : '1px solid rgba(148, 163, 184, 0.28)',
+                background: active
+                  ? 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFE 100%)'
+                  : 'rgba(255, 255, 255, 0.58)',
+                boxShadow: active
+                  ? '0 6px 14px -8px rgba(1, 20, 63, 0.2), 0 1px 2px rgba(1, 20, 63, 0.06), inset 0 1px 0 #FFFFFF'
+                  : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+                color: active ? '#01143F' : '#334155',
+                fontSize: 12,
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer',
+                textAlign: 'left',
+                minWidth: 0,
+                transform: active ? 'translateY(-1px)' : 'none',
+                transition: 'transform 140ms ease, background 140ms ease, box-shadow 140ms ease'
+              }}
+            >
+              <span style={dotStyle(active ? '#01143F' : isDone ? '#059669' : '#94A3B8')} aria-hidden="true" />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {i + 1}. {n.short}
               </span>
-              <b className="mono" style={{ fontSize: 14, color: overLimit ? 'var(--bad)' : 'var(--ok)' }}>{money(c.amount)}</b>
-            </div>
-            <div className="thresh-bar"><i style={{ width: `${barPct}%`, background: overLimit ? 'var(--bad)' : 'var(--ok)' }} /></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-              <span>$0</span>
-              <span>{overLimit ? 'Above limit → Manager approval' : 'Within Specialist limit'}</span>
-            </div>
-          </div>
+            </button>
+          );
+        })}
+      </nav>
 
-          <div className="infog-card" style={{ padding: 10 }}>
-            <div className="sig-matrix sig-matrix-5">
-              <div className={`sig-tile ${idOk ? 'ok' : 'bad'}`}><div>{idOk ? 'OK' : 'ERR'}</div><span>Identity</span><b>{idOk ? '2/2' : 'Mismatch'}</b></div>
-              <div className={`sig-tile ${c.recordConflict ? 'bad' : 'ok'}`}><div>{c.recordConflict ? '!' : 'OK'}</div><span>Bank</span><b>{c.recordConflict ? 'Conflict' : 'Match'}</b></div>
-              <div className={`sig-tile ${c.evidenceComplete ? 'ok' : 'warn'}`}><div>{c.evidenceComplete ? 'OK' : '!'}</div><span>Proof</span><b>{c.evidenceComplete ? 'Ready' : 'Missing'}</b></div>
-              <div className={`sig-tile ${c.legalRisk === 'High' ? 'bad' : 'ok'}`}><div>{c.legalRisk === 'High' ? '!' : 'OK'}</div><span>Legal</span><b>{c.legalRisk}</b></div>
-              <div className={`sig-tile ${sent.cls}`}><div>{sent.heat}/3</div><span>Sentiment</span><b>{sent.label}</b></div>
-            </div>
+      {/* Frosted-glass 3-card summary metrics tray */}
+      <section
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.2fr)',
+          gap: 6,
+          padding: 6,
+          background: 'linear-gradient(180deg, rgba(220, 228, 240, 0.65) 0%, rgba(235, 240, 248, 0.78) 100%)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          border: '1px solid #C5CFE0',
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(1, 20, 63, 0.05)',
+          borderRadius: 15
+        }}
+      >
+        <div style={{ padding: '16px 18px', borderRadius: 10, background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFE 100%)', border: '1px solid rgba(148, 163, 184, 0.34)', boxShadow: '0 4px 12px -6px rgba(1,20,63,0.14), 0 1px 2px rgba(1,20,63,0.04), inset 0 1px 0 #FFFFFF' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 6 }}>Extraction confidence</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.025em', color: confPct >= 85 ? '#047857' : '#B45309', fontVariantNumeric: 'tabular-nums' }}>
+              {confPct}%
+            </span>
+            <span style={{ fontSize: 12, color: '#475569' }}>{confPct >= 85 ? 'High certainty' : 'Needs choice'}</span>
           </div>
         </div>
 
-        <div className="wf-detail-grid">
-          <div className="wf-panel">
-            <div className="wf-panel-head"><b>Unstructured CRM Input</b><span className="badge b-slate">{c.channel} · {c.lang}</span></div>
-            <div className="msg-box" style={{ marginTop: 8 }}>
-              <div className="msg-h"><b>{c.rawId}</b><span>Priority: {c.crmCriticality}</span></div>
-              <div className="msg-b" dangerouslySetInnerHTML={{ __html: msgHtml }} />
+        <div style={{ padding: '16px 18px', borderRadius: 10, background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFE 100%)', border: '1px solid rgba(148, 163, 184, 0.34)', boxShadow: '0 4px 12px -6px rgba(1,20,63,0.14), 0 1px 2px rgba(1,20,63,0.04), inset 0 1px 0 #FFFFFF' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Amount vs. L2 limit ({money(state.l2Threshold)})</span>
+            <span style={{ fontSize: 15, fontWeight: 700, color: overLimit ? '#B91C1C' : '#047857', fontVariantNumeric: 'tabular-nums' }}>{money(c.amount)}</span>
+          </div>
+          <div style={{ height: 6, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+            <div style={{ width: `${barPct}%`, height: '100%', borderRadius: 999, background: overLimit ? '#DC2626' : '#059669' }} />
+          </div>
+          <div style={{ fontSize: 11.5, color: '#475569', marginTop: 6 }}>
+            {overLimit ? 'Above limit — requires Manager (L2) review' : 'Within Specialist (L1) threshold'}
+          </div>
+        </div>
+
+        <div style={{ padding: '16px 18px', borderRadius: 10, background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFE 100%)', border: '1px solid rgba(148, 163, 184, 0.34)', boxShadow: '0 4px 12px -6px rgba(1,20,63,0.14), 0 1px 2px rgba(1,20,63,0.04), inset 0 1px 0 #FFFFFF', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', alignContent: 'center', fontSize: 12.5 }}>
+          {[
+            ['Identity', idOk ? '2/2 OK' : 'Mismatch', idOk ? '#059669' : '#DC2626'],
+            ['CRM record', c.recordConflict ? 'Conflict' : 'Match', c.recordConflict ? '#DC2626' : '#059669'],
+            ['Evidence', c.evidenceComplete ? 'Complete' : 'Missing', c.evidenceComplete ? '#059669' : '#D97706'],
+            ['Legal', c.legalRisk, c.legalRisk === 'High' ? '#DC2626' : '#059669']
+          ].map(([k, v, col]) => (
+            <div key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span style={{ color: '#475569' }}>{k}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600, color: '#0F172A' }}>
+                <span style={dotStyle(col)} aria-hidden="true" />
+                {v}
+              </span>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-              <span className="badge b-slate mono">{crmTicket}</span>
-              <span className="badge b-slate">{c.attachment ? `📎 ${c.attachment.name}` : 'Text-only'}</span>
-              <span className="badge b-ok">✓ {cur.checks}</span>
-              <span className="badge b-blue">{c.children.length ? `${c.children.length} splits` : 'Single dispute'}</span>
+          ))}
+        </div>
+      </section>
+
+      {/* Detail grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)', gap: 16, alignItems: 'start' }}>
+        <section style={{ ...sectionCard, border: '1px solid #CBD5E1' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#01143F' }}>CRM input details</h2>
+            <span style={{ fontSize: 12, fontWeight: 500, color: '#475569' }}>{c.channel} · {c.lang}</span>
+          </div>
+          <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#475569', marginBottom: 6 }}>
+                <span>Cardholder message</span>
+                <span>{c.rawId}</span>
+              </div>
+              <p style={{ margin: 0, padding: '11px 14px', borderRadius: R, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 13.5, lineHeight: 1.6, color: '#0F172A', whiteSpace: 'pre-wrap' }}>
+                {cleanDash(c.msg)}
+              </p>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#475569', marginBottom: 6 }}>
+                Dispute &amp; intake metadata
+              </div>
+              <KeyValueList rows={[
+                ['Case / CRM ref', `${c.id} · ${crmTicket}`],
+                ['Reason', c.reason],
+                ['Amount', money(c.amount)],
+                ['Account / card', c.cardType || c.segment],
+                ['CRM priority', `${c.crmCriticality} (authoritative)`],
+                ['SLA window', c.slaTotalMins ? `${c.slaMinsLeft ?? c.slaTotalMins}m left of ${c.slaTotalMins}m` : '—'],
+                ['Dispute splits', c.children?.length ? `${c.children.length} child cases` : 'Single dispute']
+              ]} />
+            </div>
+
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#475569', marginBottom: 6 }}>
+                Upstream CRM signals
+              </div>
+              <KeyValueList rows={[
+                ['Contact check', c.crmVerified ? 'Verified' : 'Unverified', c.crmVerified ? 'ok' : 'bad'],
+                ['Account match', c.sysVerified ? 'Matched' : 'Mismatch', c.sysVerified ? 'ok' : 'bad'],
+                ['Record conflict', c.recordConflict ? 'Flagged' : 'None', c.recordConflict ? 'bad' : 'ok'],
+                ['Attachment', c.attachment ? c.attachment.name : 'None'],
+                ['Missing proof', c.missingEvidence?.length ? c.missingEvidence.join(', ') : 'None'],
+                ['Detected tone', sent.label]
+              ]} />
             </div>
           </div>
+        </section>
 
-          <div className="wf-panel">
-            <div className="wf-panel-head"><b>Step {sel + 1} of 6 · {cur.title}</b><span className="badge b-ok">{cur.checks}</span></div>
+        <section style={{ ...sectionCard, border: '1px solid #01143F', boxShadow: '0 8px 24px -14px rgba(1, 20, 63, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 20px', background: '#01143F' }}>
+            <h2 style={{ margin: 0, fontSize: 14.5, fontWeight: 600, color: '#FFFFFF' }}>
+              Step {sel + 1} of 6 · {cur.title}
+            </h2>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#FFCB8F' }}>{cur.checks}</span>
+          </div>
+          <div style={{ padding: '18px 20px' }}>
             {renderStepPanel()}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

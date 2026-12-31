@@ -1,53 +1,464 @@
-import React from 'react';
-import { LayoutDashboard, List, Play, Send, Shield } from 'lucide-react';
-import { ROLE_NAMES } from '../../data/config.js';
+import React, { useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileSpreadsheet,
+  FileText,
+  GitBranch,
+  Inbox,
+  Layers,
+  LayoutDashboard,
+  List,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
+  Send,
+  Shield,
+  Sparkles,
+  Table,
+  Users
+} from 'lucide-react';
+import { ROLE_NAMES, ROLE_SHORT } from '../../data/config.js';
+import { SIM_PRESETS } from '../../data/seedData.js';
+import { classifyBucket, effectiveQueue, getActiveRuleset } from '../../engine/rulesEngine.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import noraSymbolDark from '../../assets/brand/symbol-dark.svg';
+import samAvatar from '../../assets/avatars/sam.jpg';
+import priyaAvatar from '../../assets/avatars/priya.jpg';
+import davidAvatar from '../../assets/avatars/david.jpg';
+
+const ROLE_AVATARS = {
+  L1: samAvatar,
+  L2: priyaAvatar,
+  RULES: davidAvatar
+};
+
+const INTAKE_GROUPS = [
+  {
+    label: 'High risk',
+    items: [
+      ['dup', '$38.2k Duplicate'],
+      ['legal', 'Legal Threat'],
+      ['social', 'Social Media Threat'],
+      ['refund', '$1,850 Regulator']
+    ]
+  },
+  {
+    label: 'Card & ES',
+    items: [
+      ['card', 'ES Card Fraud'],
+      ['standing', 'ES Standing Order'],
+      ['chargeback', '$640 Chargeback'],
+      ['wirefee', '$310 Wire Fee']
+    ]
+  },
+  {
+    label: 'Exceptions',
+    items: [
+      ['atm', 'ATM Conflict'],
+      ['split', 'Multi-Split'],
+      ['ocr', 'Statement Photo OCR'],
+      ['ambig', 'Ambiguous Policy'],
+      ['badid', 'Bad Sender'],
+      ['nondisp', 'Non-Dispute']
+    ]
+  }
+];
+
+let pipelineScrollTimer = null;
+let pipelineScrollRaf = null;
 
 export function Sidebar() {
-  const { state, go, logout } = useNora();
-  const openCnt = state.cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer' || c.status === 'tech_exception').length;
-  const handbackCnt = state.cases.filter(c => c.status === 'crm_handback').length;
+  const { state, patchState, go, logout, selectRuleset } = useNora();
+  const [collapsed, setCollapsed] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
-  const items = [
-    { id: 'dashboard', label: 'Live Dashboard', Icon: LayoutDashboard },
-    { id: 'simulator', label: 'CRM Intake', Icon: Play },
-    { id: 'queue', label: 'Disputes Queue', Icon: List, cnt: openCnt },
-    { id: 'handback', label: 'CRM Handback', Icon: Send, cnt: handbackCnt },
-    { id: 'rules', label: 'Rules & Policy', Icon: Shield }
+  const visibleCases = state.role === 'L2'
+    ? state.cases.filter(c => effectiveQueue(c, state) === 'L2')
+    : state.cases;
+  const openCases = visibleCases.filter(c => c.status === 'open' || c.status === 'awaiting_customer' || c.status === 'tech_exception');
+  const openCnt = openCases.length;
+  const urgentCases = openCases.filter(c => classifyBucket(c) === 'red');
+  const hasUrgent = urgentCases.length > 0;
+  const handbackQueuedCnt = state.cases.filter(c => c.status === 'crm_handback').length;
+  const deliveredCnt = state.cases.filter(c => c.status === 'delivered').length;
+  const v2Cnt = state.cases.filter(c => c.version > 1).length;
+  const awaitingCnt = openCases.filter(c => c.status === 'awaiting_customer').length;
+  const activeRs = getActiveRuleset(state);
+
+  const fullName = ROLE_SHORT[state.role] || state.role;
+  const initials = fullName
+    .split(/\s+/)
+    .map(part => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const roleLabel = (ROLE_NAMES[state.role] || '').match(/\(([^)]+)\)/)?.[1] || state.role;
+  const avatarSrc = ROLE_AVATARS[state.role];
+
+  const isAdmin = state.role === 'RULES';
+  const isQueueSection = state.view === 'queue' || state.view === 'workspace' || state.view === 'agent';
+  const railItems = [
+    { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+    { id: 'queue', label: 'Disputes', Icon: List, urgent: hasUrgent },
+    ...(isAdmin ? [{ id: 'intake', label: 'Intake', Icon: Inbox }] : []),
+    { id: 'handback', label: 'Handback', Icon: Send },
+    { id: 'rules', label: 'Policy rules', Icon: Shield }
   ];
 
+  const activeSection = isQueueSection ? 'queue' : (state.view || 'dashboard');
+  const sectionMeta = {
+    dashboard: { title: 'Overview', sub: 'Live pipeline & shortcuts' },
+    queue: { title: 'Disputes', sub: 'Queue views & active case' },
+    intake: { title: 'Intake', sub: 'Sample loader & reset' },
+    handback: { title: 'Handback', sub: 'CRM sync & effectiveness' },
+    rules: { title: 'Policy rules', sub: 'Views & ruleset versions' }
+  };
+  const curMeta = sectionMeta[activeSection] || sectionMeta.dashboard;
+
+  const loadPreset = key => {
+    if (!SIM_PRESETS[key]) return;
+    patchState({
+      simPreset: key,
+      simBatch: null,
+      simFileType: 'CRM Preset',
+      simInput: JSON.parse(JSON.stringify(SIM_PRESETS[key]))
+    });
+  };
+
+  const loadBatch = () => {
+    const keys = ['dup', 'card', 'legal', 'ocr', 'nondisp'];
+    const batch = keys
+      .filter(k => SIM_PRESETS[k])
+      .map(k => ({ ...JSON.parse(JSON.stringify(SIM_PRESETS[k])), fileType: k === 'ocr' ? 'CSV + Photo' : 'CSV Row' }));
+    if (!batch.length) return;
+    patchState({
+      simPreset: null,
+      simBatch: batch,
+      simInput: JSON.parse(JSON.stringify(batch[0])),
+      simFileType: `CSV Batch (${batch.length} cases)`,
+      simFormatTab: 'visual'
+    });
+  };
+
+  const renderSubBtn = (label, active, onClick, opts = {}) => {
+    const Icon = opts.Icon;
+    return (
+      <button
+        key={label}
+        type="button"
+        className={`rail-sub-btn${active ? ' active' : ''}`}
+        onClick={onClick}
+      >
+        <span className="rail-sub-lbl">
+          {opts.dot && <i className={`rail-sub-dot ${opts.dot}`} aria-hidden="true" />}
+          {!opts.dot && Icon && <Icon size={14} strokeWidth={1.9} className="rail-sub-ico" aria-hidden="true" />}
+          <span>{label}</span>
+        </span>
+        {opts.cnt !== undefined && <b className="rail-sub-cnt mono">{opts.cnt}</b>}
+      </button>
+    );
+  };
+
+  const selectPipelineTab = tab => {
+    patchState({ dashRadarTab: tab, sidebarPipelineTab: tab });
+    if (pipelineScrollTimer) clearTimeout(pipelineScrollTimer);
+    if (pipelineScrollRaf) cancelAnimationFrame(pipelineScrollRaf);
+
+    pipelineScrollTimer = setTimeout(() => {
+      const el = document.getElementById('queue');
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const visible = rect.top >= 64 && rect.top <= window.innerHeight - 260;
+
+      const flashSection = () => {
+        el.classList.remove('is-scroll-target');
+        void el.offsetWidth;
+        el.classList.add('is-scroll-target');
+        setTimeout(() => el.classList.remove('is-scroll-target'), 1000);
+      };
+
+      if (visible) {
+        flashSection();
+        return;
+      }
+
+      const startY = window.scrollY;
+      const targetY = Math.max(0, startY + rect.top - 76);
+      const distance = targetY - startY;
+      if (Math.abs(distance) < 4) {
+        flashSection();
+        return;
+      }
+
+      const duration = 720;
+      let startTime = null;
+      const step = now => {
+        if (startTime === null) startTime = now;
+        const t = Math.min(1, (now - startTime) / duration);
+        // Smooth easeInOutCubic for gentle start and soft landing
+        const eased = t < 0.5
+          ? 4 * t * t * t
+          : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        window.scrollTo(0, startY + distance * eased);
+        if (t < 1) {
+          pipelineScrollRaf = requestAnimationFrame(step);
+        } else {
+          pipelineScrollRaf = null;
+          flashSection();
+        }
+      };
+      pipelineScrollRaf = requestAnimationFrame(step);
+    }, 110);
+  };
+
+  const renderPanelContent = () => {
+    if (activeSection === 'dashboard') {
+      const radarTab = state.sidebarPipelineTab || null;
+      return (
+        <div className="rail-sec">
+          <div className="rail-sec-label">Pipeline</div>
+          {renderSubBtn('Urgent cases', radarTab === 'urgent', () => selectPipelineTab('urgent'), { dot: 'bad', cnt: urgentCases.length })}
+          {renderSubBtn('Awaiting evidence', radarTab === 'awaiting', () => selectPipelineTab('awaiting'), { Icon: Clock, cnt: awaitingCnt })}
+          {renderSubBtn('Reopened (v2)', radarTab === 'v2', () => selectPipelineTab('v2'), { Icon: RotateCcw, cnt: v2Cnt })}
+          {renderSubBtn('CRM outbox', false, () => go('handback'), {
+            Icon: Send,
+            cnt: handbackQueuedCnt
+          })}
+        </div>
+      );
+    }
+
+    if (activeSection === 'queue') {
+      const isCaseView = state.view === 'workspace' || state.view === 'agent';
+      const isQueueView = state.view === 'queue';
+      const isDoneTab = state.qConsoleTab === 'done';
+      const activeId = state.view === 'agent' ? (state.agentCaseId || state.activeCaseId) : state.activeCaseId;
+      const bucketCnt = b => openCases.filter(c => classifyBucket(c) === b).length;
+
+      return (
+        <>
+          {isCaseView && activeId && (
+            <div className="rail-sec">
+              <div className="rail-sec-label">Active case</div>
+              <div className="rail-active-case mono">{activeId}</div>
+              {renderSubBtn('Case review', state.view === 'workspace', () => go('workspace', activeId), { Icon: FileText })}
+              {renderSubBtn('AI trace', state.view === 'agent', () => go('agent', activeId), { Icon: Sparkles })}
+            </div>
+          )}
+
+          <div className="rail-sec">
+            <div className="rail-sec-label">Queue</div>
+            {renderSubBtn('Open cases', isQueueView && !isDoneTab && state.qBucket === 'all', () => {
+              patchState({ qConsoleTab: 'todo', qBucket: 'all' });
+              go('queue');
+            }, { Icon: Layers, cnt: openCnt })}
+            {renderSubBtn('Completed', isQueueView && isDoneTab, () => {
+              patchState({ qConsoleTab: 'done' });
+              go('queue');
+            }, { Icon: CheckCircle2, cnt: visibleCases.length - openCnt })}
+          </div>
+
+          <div className="rail-sec">
+            <div className="rail-sec-label">Priority</div>
+            {renderSubBtn('Urgent · Red', isQueueView && !isDoneTab && state.qBucket === 'red', () => {
+              patchState({ qConsoleTab: 'todo', qBucket: 'red' });
+              go('queue');
+            }, { dot: 'bad', cnt: bucketCnt('red') })}
+            {renderSubBtn('Review · Amber', isQueueView && !isDoneTab && state.qBucket === 'amber', () => {
+              patchState({ qConsoleTab: 'todo', qBucket: 'amber' });
+              go('queue');
+            }, { dot: 'warn', cnt: bucketCnt('amber') })}
+            {renderSubBtn('Easy · Green', isQueueView && !isDoneTab && state.qBucket === 'green', () => {
+              patchState({ qConsoleTab: 'todo', qBucket: 'green' });
+              go('queue');
+            }, { dot: 'ok', cnt: bucketCnt('green') })}
+          </div>
+        </>
+      );
+    }
+
+    if (activeSection === 'intake') {
+      return (
+        <div className="rail-sec">
+          <div className="rail-sec-label">Admin storage</div>
+          <div className="rail-stat-row">
+            <span>Cases in browser</span>
+            <b className="mono">{state.cases.length}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Active ruleset</span>
+            <b className="mono">{activeRs ? activeRs.id : '—'}</b>
+          </div>
+          {renderSubBtn('Open queue', false, () => go('queue'), { Icon: List, cnt: openCnt })}
+        </div>
+      );
+    }
+
+    if (activeSection === 'handback') {
+      const rated = state.cases.filter(c => c.rating !== null);
+      const avgCsat = rated.length ? (rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(1) : '4.6';
+      const flaggedCnt = state.cases.filter(c => (c.feedback || []).some(f => f.verdict === 'down')).length;
+      const noraAcc = (((state.cases.length - flaggedCnt) / Math.max(1, state.cases.length)) * 100).toFixed(1) + '%';
+
+      return (
+        <>
+          <div className="rail-sec">
+            <div className="rail-sec-label">CRM sync</div>
+            {renderSubBtn('Outbox queued', true, () => go('handback'), { Icon: Send, cnt: handbackQueuedCnt })}
+            {renderSubBtn('Delivered', false, () => go('handback'), { Icon: CheckCircle2, cnt: deliveredCnt })}
+          </div>
+
+          <div className="rail-sec">
+            <div className="rail-sec-label">Effectiveness</div>
+            <div className="rail-stat-row">
+              <span>First-pass accuracy</span>
+              <b className="mono ok">{noraAcc}</b>
+            </div>
+            <div className="rail-stat-row">
+              <span>Avg CSAT</span>
+              <b className="mono">{avgCsat}★</b>
+            </div>
+            <div className="rail-stat-row">
+              <span>Reopened (v2)</span>
+              <b className="mono">{v2Cnt}</b>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    // Policy rules
+    const mode = state.ruleViewMode || 'truth_table';
+    const rulesets = Array.isArray(state.rulesets) ? state.rulesets : [];
+    const selectedId = state.selectedRulesetId || activeRs?.id;
+
+    return (
+      <>
+        <div className="rail-sec">
+          <div className="rail-sec-label">View mode</div>
+          {renderSubBtn('Truth table', mode === 'truth_table', () => patchState({ ruleViewMode: 'truth_table' }), { Icon: Table })}
+          {renderSubBtn('Decision tree', mode === 'decision_tree', () => patchState({ ruleViewMode: 'decision_tree' }), { Icon: GitBranch })}
+        </div>
+
+        <div className="rail-sec">
+          <div className="rail-sec-label">Ruleset versions</div>
+          {rulesets.map(rs =>
+            renderSubBtn(
+              rs.id,
+              selectedId === rs.id,
+              () => selectRuleset(rs.id),
+              {
+                dot: rs.status === 'approved_active' ? 'ok' : rs.status === 'pending_approval' ? 'warn' : undefined
+              }
+            )
+          )}
+        </div>
+      </>
+    );
+  };
+
   return (
-    <aside className="sidebar" id="sidebar">
-      <div className="brand">
-        <img src={noraSymbolDark} alt="NORA" />
-        <div className="brand-txt">
-          <b>Northbridge Bank</b>
-          <span>Disputes AI Console</span>
+    <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`} id="sidebar">
+      {/* Primary Mini Icon Rail */}
+      <div className="rail-strip">
+        <button
+          type="button"
+          className="rail-logo-btn"
+          title="nora. — Overview"
+          aria-label="Go to Overview"
+          onClick={() => go('dashboard')}
+        >
+          <img src={noraSymbolDark} alt="nora." />
+        </button>
+
+        <nav className="rail-icons" id="navMenu" aria-label="Primary sections">
+          {railItems.map(it => {
+            const isAct = activeSection === it.id;
+            return (
+              <button
+                key={it.id}
+                type="button"
+                className={`rail-icon-btn${isAct ? ' active' : ''}`}
+                aria-current={isAct ? 'page' : undefined}
+                aria-label={it.label}
+                title={it.label}
+                onClick={() => {
+                  go(it.id);
+                  if (collapsed) setCollapsed(false);
+                }}
+              >
+                <it.Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                {it.urgent && !isAct && <span className="rail-icon-dot" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="rail-divider" aria-hidden="true" />
+
+        <div className="rail-utils">
+          <button
+            type="button"
+            className="rail-icon-btn"
+            aria-label={collapsed ? 'Expand sidebar panel' : 'Collapse sidebar panel'}
+            title={collapsed ? 'Expand panel' : 'Collapse panel'}
+            onClick={() => setCollapsed(c => !c)}
+          >
+            {collapsed
+              ? <PanelLeftOpen size={17} strokeWidth={1.85} aria-hidden="true" />
+              : <PanelLeftClose size={17} strokeWidth={1.85} aria-hidden="true" />}
+          </button>
+
+          <button
+            type="button"
+            className="rail-avatar-btn"
+            aria-label={`${fullName} (${roleLabel}) — Sign out`}
+            title={`${fullName} · ${roleLabel}`}
+            onClick={logout}
+          >
+            {avatarSrc && !avatarBroken ? (
+              <img src={avatarSrc} alt={fullName} onError={() => setAvatarBroken(true)} />
+            ) : (
+              initials
+            )}
+          </button>
         </div>
       </div>
-      <div className="nav-sec">Operations</div>
-      <nav className="nav" id="navMenu" aria-label="Operations">
-        {items.map(it => {
-          const isAct = state.view === it.id || (it.id === 'queue' && (state.view === 'workspace' || state.view === 'agent'));
-          return (
-            <button key={it.id} type="button" className={isAct ? 'active' : ''} onClick={() => go(it.id)}>
-              <it.Icon size={16} strokeWidth={2} aria-hidden="true" />
-              <span>{it.label}</span>
-              {it.cnt !== undefined && <span className="cnt">{it.cnt}</span>}
-            </button>
-          );
-        })}
-      </nav>
-      <div className="side-foot">
-        <div style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 8, padding: '9px 11px' }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.05em', color: '#CBD5E1' }}>Active Session</div>
-          <div id="userBadge" style={{ fontSize: 12.5, fontWeight: 600, color: '#fff', marginTop: 2 }}>
-            {ROLE_NAMES[state.role] || state.role}
+
+      {/* Contextual Secondary Panel */}
+      {!collapsed && (
+        <div className="rail-panel">
+          <div className="rail-panel-head">
+            <span className="rail-panel-title">{curMeta.title}</span>
+            <span className="rail-panel-sub">{curMeta.sub}</span>
+          </div>
+
+          <div className="rail-panel-body">
+            {renderPanelContent()}
+          </div>
+
+          <div className="rail-panel-foot">
+            <div className="side-profile-row">
+              <div className="side-user-meta" id="userBadge">
+                <div className="side-user-name">{fullName}</div>
+                <small className="side-user-role">{roleLabel}</small>
+              </div>
+              <button
+                type="button"
+                className="signout-icon-btn"
+                aria-label="Sign out"
+                title="Sign out"
+                onClick={logout}
+              >
+                <LogOut size={15} strokeWidth={1.85} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
-        <button type="button" className="btn sm signout-btn" onClick={logout}>Switch User / Sign Out</button>
-      </div>
+      )}
     </aside>
   );
 }

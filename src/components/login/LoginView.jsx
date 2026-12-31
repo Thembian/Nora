@@ -1,10 +1,21 @@
 import React, { useRef, useState } from 'react';
 import { ArrowRight, Check, Landmark, Lock } from 'lucide-react';
 import { DEMO_PASSWORD, USERS } from '../../data/demoUsers.js';
+import { authenticateStaff } from '../../services/disputeService.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import { useWebGLHero } from './useWebGLHero.js';
 import noraHorizontalLight from '../../assets/brand/horizontal-light.svg';
 import noraWordmarkLight from '../../assets/brand/wordmark-light.svg';
+import samAvatar from '../../assets/avatars/sam.jpg';
+import priyaAvatar from '../../assets/avatars/priya.jpg';
+import davidAvatar from '../../assets/avatars/david.jpg';
+import { BackButton } from '../shared/BackButton.jsx';
+
+const ROLE_AVATAR_MAP = {
+  L1: samAvatar,
+  L2: priyaAvatar,
+  RULES: davidAvatar
+};
 
 const DEMO_RESET_CODE = '482916';
 const RECOVERY_META = {
@@ -44,12 +55,11 @@ export function LoginView() {
   async function handleSignIn(e) {
     e.preventDefault();
     if (authPhase !== 'idle') return;
-    const normalized = email.trim().toLowerCase();
-    const user = USERS.find(u => u.email.toLowerCase() === normalized);
-    if (!user || password !== DEMO_PASSWORD) {
+    const user = authenticateStaff(email, password);
+    if (!user) {
       setPassword('');
       setShowPassword(false);
-      setLoginStatus('Invalid demo credentials. Use Demo access to fill them.');
+      setLoginStatus('Invalid credentials. Use Staff quick fill to populate an account.');
       return;
     }
     setLoginStatus('');
@@ -111,7 +121,7 @@ export function LoginView() {
                 <button
                   className="login-sso"
                   type="button"
-                  onClick={() => setSsoStatus('Bank SSO is a preview here. Use Demo access to explore the workspace.')}
+                  onClick={() => setSsoStatus('Bank SSO will connect via your identity provider. Use email sign-in or Staff quick fill.')}
                 >
                   <span className="login-sso-icon" aria-hidden="true">
                     <Landmark size={20} strokeWidth={1.7} />
@@ -246,7 +256,7 @@ export function LoginView() {
                   }}>
                     <p className="login-recovery-copy">Enter the six-digit code for <strong id="login-reset-address">{resetEmail}</strong>.</p>
                     <div className="login-recovery-note" id="login-demo-reset-note">
-                      <span>Demo code <strong id="login-demo-reset-code">{DEMO_RESET_CODE}</strong></span>
+                      <span>Verification code <strong id="login-demo-reset-code">{DEMO_RESET_CODE}</strong></span>
                       <span>No email was sent.</span>
                     </div>
                     <div className="field">
@@ -269,7 +279,7 @@ export function LoginView() {
                     <button className="btn btn-primary login-submit" type="submit">Verify code</button>
                     <div className="login-recovery-actions">
                       <button className="login-link" type="button" onClick={() => setRecoveryStep('email')}>Change email</button>
-                      <button className="login-link" type="button" onClick={() => { setResetCode(''); setResetCodeStatus('For this preview, use the demo code shown above.'); }}>Request another code</button>
+                      <button className="login-link" type="button" onClick={() => { setResetCode(''); setResetCodeStatus('Use the verification code shown above.'); }}>Request another code</button>
                     </div>
                   </form>
                 )}
@@ -310,7 +320,7 @@ export function LoginView() {
             <footer className="login-footer">
               <span>Northbridge Bank</span>
               <button className="login-link login-demo-link" type="button" onClick={() => dialogRef.current?.showModal()}>
-                Demo access
+                Staff quick fill
               </button>
             </footer>
           </section>
@@ -340,37 +350,174 @@ export function LoginView() {
           </section>
         </div>
 
-        <dialog ref={dialogRef} className="login-dialog" id="login-demo" aria-labelledby="login-demo-heading">
-          <h2 id="login-demo-heading">Open the demo</h2>
-          <p>Choose a staff role to fill its demo credentials.</p>
-          <form onSubmit={handleFillDemo}>
-            <fieldset className="login-role-block" id="login-role-picker">
-              <legend className="login-role-label">Demo role</legend>
-              <div className="role-pick-grid">
-                {USERS.map(user => (
-                  <label className="role-pick" key={user.id}>
-                    <input
-                      type="radio"
-                      name="login-role"
-                      value={user.id}
-                      checked={selectedRoleId === user.id}
-                      onChange={() => setSelectedRoleId(user.id)}
-                    />
-                    <span className="role-pick-option">
-                      <strong>{user.shortRole}</strong>
-                      <Check className="role-pick-check" size={14} strokeWidth={2} aria-hidden="true" />
-                      <span className="role-pick-name">{user.name}</span>
-                    </span>
-                  </label>
-                ))}
+        <dialog
+          ref={dialogRef}
+          className="login-dialog"
+          id="login-demo"
+          aria-labelledby="login-demo-heading"
+          style={{
+            padding: 0,
+            width: 'min(440px, calc(100vw - 32px))',
+            borderRadius: 16,
+            border: '1px solid #CBD5E1',
+            background: '#FFFFFF',
+            boxShadow: '0 24px 60px -16px rgba(1, 20, 63, 0.28)',
+            overflow: 'hidden',
+            fontFamily: "var(--font-body, 'Inter', system-ui, -apple-system, sans-serif)"
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '18px 22px', borderBottom: '1px solid #E2E8F0' }}>
+            <div>
+              <h2 id="login-demo-heading" style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em', color: '#01143F' }}>
+                Staff quick fill
+              </h2>
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#475569' }}>
+                Choose an internal staff account to populate sign-in credentials.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => dialogRef.current?.close()}
+              style={{
+                width: 30,
+                height: 30,
+                border: '1px solid #E2E8F0',
+                borderRadius: 'var(--radius-control, 9px)',
+                background: '#FFFFFF',
+                color: '#475569',
+                fontSize: 16,
+                lineHeight: 1,
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              ×
+            </button>
+          </div>
+
+          <form onSubmit={handleFillDemo} style={{ margin: 0 }}>
+            <fieldset id="login-role-picker" style={{ border: 0, margin: 0, padding: '12px 16px' }}>
+              <legend style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>
+                Staff role
+              </legend>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {USERS.map(user => {
+                  const active = selectedRoleId === user.id;
+                  const avatar = ROLE_AVATAR_MAP[user.role] || ROLE_AVATAR_MAP[user.id];
+                  return (
+                    <label
+                      key={user.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '11px 12px',
+                        borderRadius: 'var(--radius-control, 9px)',
+                        border: active ? '1.5px solid #01143F' : '1px solid #E2E8F0',
+                        background: active ? '#F4F7FC' : '#FFFFFF',
+                        cursor: 'pointer',
+                        transition: 'border-color 140ms ease, background 140ms ease'
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="login-role"
+                        value={user.id}
+                        checked={active}
+                        onChange={() => setSelectedRoleId(user.id)}
+                        style={{ position: 'absolute', opacity: 0, pointerEvents: 'none' }}
+                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                        {avatar ? (
+                          <img
+                            src={avatar}
+                            alt={user.name}
+                            style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid #CBD5E1' }}
+                          />
+                        ) : (
+                          <span
+                            style={{
+                              width: 38,
+                              height: 38,
+                              borderRadius: '50%',
+                              background: '#01143F',
+                              color: '#FFFFFF',
+                              fontSize: 13,
+                              fontWeight: 700,
+                              display: 'grid',
+                              placeItems: 'center',
+                              flexShrink: 0
+                            }}
+                          >
+                            {user.name.split(' ').map(s => s[0]).join('').slice(0, 2)}
+                          </span>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <strong style={{ fontSize: 13.5, fontWeight: 600, color: '#01143F' }}>{user.name}</strong>
+                            <span style={{ fontSize: 11.5, fontWeight: 600, color: '#475569' }}>· {user.shortRole}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: '#64748B', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {user.email}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: '50%',
+                          border: active ? '0' : '1.5px solid #94A3B8',
+                          background: active ? '#01143F' : '#FFFFFF',
+                          color: '#FFFFFF',
+                          display: 'grid',
+                          placeItems: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        {active && <Check size={12} strokeWidth={2.6} />}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
-            <button type="submit" id="login-demo-submit" className="btn btn-primary login-submit">
-              Fill demo credentials
-            </button>
-          </form>
-          <form method="dialog">
-            <button className="login-link login-dialog-back" type="submit">Back to sign in</button>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '14px 20px',
+                borderTop: '1px solid #E2E8F0',
+                background: '#F8FAFC'
+              }}
+            >
+              <BackButton label="Back to sign in" onClick={() => dialogRef.current?.close()} />
+              <button
+                type="submit"
+                id="login-demo-submit"
+                style={{
+                  height: 36,
+                  padding: '0 16px',
+                  border: 0,
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#01143F',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Use credentials
+              </button>
+            </div>
           </form>
         </dialog>
       </main>

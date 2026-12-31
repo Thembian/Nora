@@ -1,353 +1,411 @@
-import React from 'react';
-import { SIM_PRESETS } from '../../data/seedData.js';
-import { evalRule } from '../../engine/rulesEngine.js';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, Database, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { buildTenSampleDisputes } from '../../data/sampleDisputes.js';
+import { classifyBucket, evalRule, getActiveRuleset } from '../../engine/rulesEngine.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import { money } from '../../utils/format.js';
 
-function nextIntakeCaseId(cases) {
-  let number = 8500;
-  while (cases.some(dispute => dispute.id === 'DSP-2026-' + number)) number++;
-  return 'DSP-2026-' + number;
-}
-
-function analyzeSimInput(state, previewId, overrideInp) {
-  const inp = overrideInp || state.simInput;
-  const low = (inp.msg || '').toLowerCase();
-  const isDispute = inp.isDispute && !/\b(password reset|reset my password|great service|compliment)\b/i.test(low);
-  const legalQuote = ((inp.msg || '').match(/(banking ombudsman[^.!]*|attorney[^.!]*|lawsuit[^.!]*|regulator[^.!]*)/i) || [])[0] || null;
-  const legalRisk = legalQuote ? 'High' : 'Low';
-  const isCard = /card|tarjeta|electroshop|unauthori|nordic rail/i.test(low);
-  const isSplit = /\band\b.*\$\d+/i.test(low) || /split|two|also charged/i.test(low);
-  const missingEv = /missing receipt|no receipt|threw away|sin recibo/i.test(low);
-  const conflict = /conflic|atm|no cash/i.test(low);
-  const reason = isCard ? 'Unauthorized Card Transaction'
-    : /overdraft|fee/i.test(low) ? 'Overdraft / Fee Dispute'
-      : /atm/i.test(low) ? 'ATM Cash Not Dispensed'
-        : /refund/i.test(low) ? 'Merchant Refund Not Credited'
-          : 'Duplicate Debit';
-  const newId = previewId || nextIntakeCaseId(state.cases);
-  const detectedLang = /\b(el|la|tarjeta|cargo|reembolso|orden|cuenta)\b/i.test(low) ? 'ES' : (inp.lang || 'EN');
-  const cardType = inp.cardType || 'Standard Checking';
-  const tempCase = {
-    id: newId,
-    uc: null,
-    title: reason,
-    rawId: inp.rawId || 'CRM-' + newId.replace('DSP-', ''),
-    segment: inp.accountCategory || 'Personal',
-    cardType,
-    channel: inp.channel,
-    lang: detectedLang,
-    reason,
-    amount: Number(inp.amount) || 0,
-    crmCriticality: inp.crmCriticality,
-    customerWordingUrgency: /urgent|critical/i.test(low) ? 'Customer wrote "URGENT"' : 'Standard',
-    legalRisk,
-    legalTrigger: legalQuote ? { code: 'LEGAL_TRIGGER', quote: legalQuote } : null,
-    evidenceComplete: !missingEv,
-    missingEvidence: missingEv ? ['Supporting Receipt'] : [],
-    recordConflict: conflict,
-    cardAction: isCard ? 'provide_block_links' : null,
-    attachment: inp.attachment || null,
-    ambiguity: inp.ambiguity || null,
-    version: 1,
-    parentId: null,
-    children: isSplit ? [`${newId}-A`, `${newId}-B`] : [],
-    crmVerified: inp.verified,
-    sysVerified: inp.verified,
-    status: 'open',
-    queue: 'L1',
-    slaMinsLeft: legalRisk === 'High' ? 15 : 120,
-    slaTotalMins: 180,
-    claimedBy: null,
-    msg: inp.msg,
-    draft: inp.ambiguity
-      ? '[Awaiting operator selection between Option A and Option B]'
-      : !inp.verified
-        ? `Dear ${inp.rawId},\n\nThank you for contacting Northbridge Bank (Ref: ${newId}). For your security, we could not verify your sender details on file. Please reply from your registered email or call us so we can assist you.\n\nRegards,\nNorthbridge Disputes Team`
-        : legalRisk === 'High'
-          ? `Dear ${inp.rawId},\n\nThank you for contacting Northbridge Bank regarding your ${reason} inquiry (Ref: ${newId}) for ${money(inp.amount)}. A senior disputes specialist is reviewing your case and will respond via your registered channel shortly.\n\nSincerely,\nNorthbridge Disputes Team`
-          : isCard
-            ? (detectedLang === 'ES'
-              ? `Estimado/a ${inp.rawId},\n\nHemos recibido su disputa (Ref: ${newId}) por ${money(inp.amount)}. Para proteger su cuenta de inmediato, bloquee su tarjeta en Banca en Línea (https://netbank.northbridge.example/cards/block) o llame al +1-800-555-0199.\n\nAtentamente,\nEquipo de Disputas Northbridge`
-              : `Dear ${inp.rawId},\n\nWe have received your unauthorized card dispute (Ref: ${newId}) for ${money(inp.amount)}. To protect your account immediately, please lock your card via Net Banking (https://netbank.northbridge.example/cards/block) or 24/7 Phone Banking (+1-800-555-0199).\n\nRegards,\nNorthbridge Disputes Team`)
-            : missingEv
-              ? `Dear ${inp.rawId},\n\nThank you for reporting your ${reason} dispute (Ref: ${newId}) for ${money(inp.amount)}. To complete our review, please reply with your supporting receipt within ${state.timeoutDays} days.\n\nRegards,\nNorthbridge Disputes Team`
-              : `Dear ${inp.rawId},\n\nWe have reviewed your ${reason} dispute (Ref: ${newId}) for ${money(inp.amount)}. Our disputes team is finalizing the resolution and will send you a confirmation shortly.\n\nRegards,\nNorthbridge Disputes Team`,
-    rating: null
-  };
-  const rule = evalRule(tempCase, state.l2Threshold, null, state);
-  tempCase.queue = rule.queue;
-  return { isDispute, tempCase };
-}
-
 export function CrmIntake() {
-  const { state, patchState, go, toast, runIngestSequence } = useNora();
-  const inp = state.simInput;
-  const preview = analyzeSimInput(state, 'DSP-2026-PREVIEW');
-  const tc = preview.tempCase;
-  const fmtTab = state.simFormatTab || 'visual';
-  const fileType = state.simFileType || (tc.attachment ? 'CRM + Photo Attachment' : 'Northbridge CRM Ticket');
+  const { state, go, loadSampleDisputes, resetWorkspaceData } = useNora();
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [expandedPreviewId, setExpandedPreviewId] = useState(null);
 
-  const presetBtns = [
-    ['dup', '$38.2k Duplicate'], ['social', 'Social Media Threat'], ['card', 'ES Card Fraud'], ['legal', 'Legal Threat'],
-    ['atm', 'ATM Conflict'], ['split', 'Multi-Split'], ['ocr', 'Statement Photo OCR'],
-    ['ambig', 'Ambiguous Policy'], ['badid', 'Bad Sender'], ['refund', '$1,850 Regulator'],
-    ['chargeback', '$640 Chargeback'], ['standing', 'ES Standing Order'], ['wirefee', '$310 Wire Fee'],
-    ['loan', '$52k Counsel'], ['nondisp', 'Non-Dispute']
-  ];
+  const activeRs = getActiveRuleset(state);
+  const cases = state.cases || [];
+  const openCount = cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer').length;
+  const totalAmt = cases.reduce((sum, c) => sum + (c.amount || 0), 0);
 
-  const loadSimPreset = k => {
-    patchState({
-      simPreset: k,
-      simBatch: null,
-      simFileType: 'CRM Preset',
-      simInput: JSON.parse(JSON.stringify(SIM_PRESETS[k]))
-    });
+  const previewCases = useMemo(
+    () => (showPreview ? buildTenSampleDisputes(state) : []),
+    [showPreview, state]
+  );
+
+  const handleConfirmReset = () => {
+    resetWorkspaceData();
+    setConfirmReset(false);
   };
 
-  const loadSampleBatch = () => {
-    const sampleKeys = ['dup', 'card', 'legal', 'ocr', 'nondisp'];
-    const batch = sampleKeys.map(key => ({
-      ...JSON.parse(JSON.stringify(SIM_PRESETS[key])),
-      fileType: key === 'ocr' ? 'CSV + Photo' : 'CSV Row'
-    }));
-    patchState({
-      simPreset: null,
-      simBatch: batch,
-      simInput: JSON.parse(JSON.stringify(batch[0])),
-      simFileType: 'CSV Batch (5 cases)',
-      simFormatTab: 'visual'
-    });
-    toast('Loaded sample .CSV batch (5 CRM cases).');
+  const handleLoad = () => {
+    loadSampleDisputes();
+    setShowPreview(false);
+    setExpandedPreviewId(null);
   };
-
-  const submitIntakeToQueue = () => {
-    if (Array.isArray(state.simBatch) && state.simBatch.length > 1) {
-      let nextCases = [...state.cases];
-      let lastId = state.activeCaseId;
-      state.simBatch.forEach((row, idx) => {
-        const res = analyzeSimInput({ ...state, cases: nextCases }, null, row);
-        if (!res.isDispute) return;
-        const c = { ...res.tempCase, verifiedUpTo: 5, justIngested: Date.now() + idx };
-        nextCases = [c, ...nextCases];
-        lastId = c.id;
-      });
-      patchState({ cases: nextCases, activeCaseId: lastId, simBatch: null });
-      runIngestSequence();
-      return;
-    }
-
-    if (!preview.isDispute) {
-      toast('Filtered by Upstream CRM: Not a transaction dispute — did not enter queue.');
-      return;
-    }
-    const res = analyzeSimInput(state);
-    const c = { ...res.tempCase, verifiedUpTo: 5, justIngested: Date.now() };
-    patchState(prev => ({
-      ...prev,
-      cases: [c, ...prev.cases],
-      activeCaseId: c.id
-    }));
-    runIngestSequence();
-  };
-
-  const crmEnvelope = {
-    source: 'Northbridge CRM',
-    caseId: tc.id,
-    accountCategory: tc.segment,
-    rawId: tc.rawId,
-    amount: tc.amount,
-    eligible_dispute: preview.isDispute,
-    crm_criticality: tc.crmCriticality,
-    cardType: tc.cardType,
-    channel: tc.channel,
-    language: tc.lang,
-    crmVerified: tc.crmVerified,
-    attachment: tc.attachment ? tc.attachment.name : null,
-    scenario_summary: tc.msg
-  };
-  const csvSample = `rawId,channel,lang,amount,crmCriticality,cardType,crmVerified,msg\n"${tc.rawId}","${tc.channel}","${tc.lang}",${tc.amount},"${tc.crmCriticality}","${tc.cardType}",${tc.crmVerified},"${(tc.msg || '').replace(/"/g, '""')}"`;
-  const txtSample = `CRM reference: ${tc.rawId} (${tc.channel} · ${tc.lang})\nCRM Priority Tag: ${tc.crmCriticality}\nAmount: ${money(tc.amount)}\n\n${tc.msg}`;
-
-  const updateSimInput = patch => {
-    patchState(prev => ({
-      ...prev,
-      simPreset: null,
-      simInput: { ...prev.simInput, ...patch }
-    }));
-  };
-
-  const isBatch = Array.isArray(state.simBatch) && state.simBatch.length > 1;
 
   return (
-    <>
-      <div className="alert blue" style={{ marginBottom: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <b>What is being imported &amp; Why:</b> Upstream Northbridge CRM filters out non-disputes and sends eligible customer dispute tickets here. Submitting hands them to <b>Nora</b> to extract facts, score customer sentiment &amp; risk, and sort them into <b>Red / Amber / Green</b> priority buckets before human review.
+          <small style={{ display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748B', marginBottom: 4 }}>
+            ADMIN INTAKE
+          </small>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading, var(--font))', fontSize: 32, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.08, color: '#01143F' }}>
+            Data intake<span style={{ color: '#FFAB4C' }}>.</span>
+          </h2>
+          <p style={{ margin: '6px 0 0', fontSize: 14, color: '#5B677A' }}>
+            Load 10 sample disputes into browser storage or reset case data. Rulesets stay intact.
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => go('queue')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+            height: 36,
+            padding: '0 14px',
+            border: '1px solid #D8DEE9',
+            borderRadius: 'var(--radius-control, 9px)',
+            background: '#FFFFFF',
+            color: '#01143F',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          <span>Open queue</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="sim-layout">
-        <div className="card">
-          <div className="card-h"><h3>Import Disputes from Northbridge CRM</h3><span className="badge b-navy">CRM Feed</span></div>
-          <div className="card-b">
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 6 }}>
-              Quick Demo Imports
+      {/* Primary Action Grid: Load 10 Sample Cases + Reset */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 0.65fr', gap: 14, alignItems: 'stretch' }}>
+        <section
+          style={{
+            padding: 22,
+            borderRadius: 14,
+            background: '#FFFFFF',
+            border: '1px solid #E2E6F0',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 16
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: '#01143F' }}>
+                Seed 10 fresh disputes
+              </b>
+              <p style={{ margin: '5px 0 0', fontSize: 13, lineHeight: 1.5, color: '#5B677A', maxWidth: 520 }}>
+                Creates 10 fresh, unworked opaque CRM cases (all <b>open · v1</b>, no pre-written email drafts) across Red, Amber, Green, EN &amp; ES. Only <b>Step 09 routing rules</b> run at intake — you review each case and generate drafts step by step inside NORA.
+              </p>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-              <button type="button" className="btn sm" onClick={loadSampleBatch}>Load Sample CRM Batch (5)</button>
-              <button type="button" className="btn sm" onClick={() => loadSimPreset('dup')}>Single: $38.2k Duplicate</button>
-              <button type="button" className="btn sm" onClick={() => loadSimPreset('social')}>Single: Social Media Threat</button>
+            <Database size={20} style={{ color: '#022169', flex: 'none' }} aria-hidden="true" />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 12.5, color: '#475569' }}>
+              <span><b style={{ color: '#01143F' }}>{cases.length}</b> stored</span>
+              <span><b style={{ color: '#01143F' }}>{openCount}</b> open</span>
+              <span><b style={{ color: '#01143F' }}>{money(totalAmt)}</b> total</span>
+              <span>Ruleset <b style={{ color: '#01143F' }}>{activeRs ? activeRs.id : '—'}</b></span>
             </div>
 
-            <details className="more-acts" style={{ marginTop: 4, marginBottom: 14 }}>
-              <summary>Custom / Sample Test Ticket ▾</summary>
-              <div style={{ paddingTop: 10 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                  All Sample Scenarios ({presetBtns.length})
-                </div>
-                <div className="preset-chips">
-                  {presetBtns.map(([k, lbl]) => (
-                    <button key={k} type="button" className={state.simPreset === k ? 'on' : ''} onClick={() => loadSimPreset(k)}>{lbl}</button>
-                  ))}
-                </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowPreview(prev => !prev)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  height: 40,
+                  padding: '0 14px',
+                  border: '1px solid #D8DEE9',
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: showPreview ? '#F1F5F9' : '#FFFFFF',
+                  color: '#01143F',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                {showPreview ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                <span>{showPreview ? 'Hide preview' : 'Preview sample data'}</span>
+              </button>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div className="fld">
-                    <label htmlFor="crm-account-category">Account Category</label>
-                    <select id="crm-account-category" value={inp.accountCategory || 'Personal'} onChange={e => updateSimInput({ accountCategory: e.target.value })}>
-                      {['Personal', 'Business'].map(cat => <option key={cat}>{cat}</option>)}
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <label>Account / Card Tier</label>
-                    <select style={{ width: '100%', padding: 9, border: '1px solid var(--border-strong)', borderRadius: 9 }} value={inp.cardType || 'Corporate'} onChange={e => updateSimInput({ cardType: e.target.value })}>
-                      {['Corporate', 'Platinum Credit', 'Standard Checking', 'Standard Debit'].map(x => <option key={x}>{x}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div className="fld">
-                    <label>Amount (USD)</label>
-                    <input type="number" value={inp.amount} onChange={e => updateSimInput({ amount: Number(e.target.value) })} />
-                  </div>
-                  <div className="fld">
-                    <label>CRM Priority Tag</label>
-                    <select style={{ width: '100%', padding: 9, border: '1px solid var(--border-strong)', borderRadius: 9 }} value={inp.crmCriticality} onChange={e => updateSimInput({ crmCriticality: e.target.value })}>
-                      {['High', 'Medium', 'Low'].map(x => <option key={x}>{x}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                  <div className="fld">
-                    <label>Channel</label>
-                    <select style={{ width: '100%', padding: 9, border: '1px solid var(--border-strong)', borderRadius: 9 }} value={inp.channel} onChange={e => updateSimInput({ channel: e.target.value })}>
-                      {['Email', 'Web Form', 'Chat'].map(x => <option key={x}>{x}</option>)}
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <label>Language</label>
-                    <select style={{ width: '100%', padding: 9, border: '1px solid var(--border-strong)', borderRadius: 9 }} value={inp.lang} onChange={e => updateSimInput({ lang: e.target.value })}>
-                      {['EN', 'ES'].map(x => <option key={x}>{x}</option>)}
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <label>CRM Sender Check</label>
-                    <select style={{ width: '100%', padding: 9, border: '1px solid var(--border-strong)', borderRadius: 9 }} value={String(inp.verified)} onChange={e => updateSimInput({ verified: e.target.value === 'true' })}>
-                      <option value="true">Verified</option>
-                      <option value="false">Mismatch</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </details>
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button type="button" className="btn" onClick={() => go('queue')}>Cancel</button>
-              <button type="button" className="btn pri" onClick={submitIntakeToQueue}>
-                {isBatch ? `Import ${state.simBatch.length} CRM Cases →` : preview.isDispute ? 'Import & Run Nora →' : 'Test CRM Filter'}
+              <button
+                type="button"
+                onClick={handleLoad}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  height: 40,
+                  padding: '0 16px',
+                  border: 0,
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#01143F',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>Load 10 sample disputes</span>
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div id="simPreviewCard">
-          <div className="card">
-            <div className="card-h">
-              <h3>{isBatch ? `Incoming CRM Batch (${state.simBatch.length} Tickets)` : 'Incoming CRM Ticket Preview'}</h3>
-              <span className={`badge ${preview.isDispute ? 'b-blue' : 'b-bad'}`}>
-                {isBatch ? 'Multi-Ticket Batch' : preview.isDispute ? 'Ready for Nora' : 'Filtered by CRM'}
+        <section
+          style={{
+            padding: 22,
+            borderRadius: 14,
+            background: '#FFFFFF',
+            border: '1px solid #E2E6F0',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 14
+          }}
+        >
+          <div>
+            <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: '#01143F' }}>
+              Reset workspace data
+            </b>
+            <p style={{ margin: '5px 0 0', fontSize: 13, lineHeight: 1.5, color: '#5B677A' }}>
+              Deletes all dispute records from <code className="mono">localStorage</code> so you can start completely fresh. Your rulesets stay intact.
+            </p>
+          </div>
+
+          {!confirmReset ? (
+            <button
+              type="button"
+              disabled={cases.length === 0}
+              onClick={() => setConfirmReset(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                height: 40,
+                padding: '0 14px',
+                border: '1px solid #FECACA',
+                borderRadius: 'var(--radius-control, 9px)',
+                background: cases.length === 0 ? '#F8FAFC' : '#FEF2F2',
+                color: cases.length === 0 ? '#94A3B8' : '#B91C1C',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: cases.length === 0 ? 'not-allowed' : 'pointer'
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Reset all data</span>
+            </button>
+          ) : (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  border: 0,
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#B91C1C',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Delete {cases.length} cases
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                style={{
+                  height: 40,
+                  padding: '0 12px',
+                  border: '1px solid #D8DEE9',
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#FFFFFF',
+                  color: '#334155',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Optional read-only preview before seeding */}
+      {showPreview && (
+        <section
+          style={{
+            borderRadius: 14,
+            background: '#FFFFFF',
+            border: '1px solid #D8DEE9',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <b style={{ fontSize: 15, fontWeight: 600, color: '#01143F' }}>Sample batch preview</b>
+              <span style={{ marginLeft: 10, fontSize: 12, color: '#64748B' }}>
+                Read-only · not saved to localStorage yet · click a row to inspect message &amp; draft
               </span>
             </div>
-            <div className="card-b">
-              {isBatch ? (
-                <>
-                  <div className="alert blue"><div><b>Batch Ready:</b> {state.simBatch.length} CRM records loaded. Click Import to let <b>Nora</b> classify buckets, sentiment, and risk.</div></div>
-                  <div className="tbl-wrap" style={{ marginBottom: 14 }}>
-                    <table className="tbl" style={{ fontSize: 12 }}>
-                      <thead><tr><th>CRM reference</th><th>Source</th><th className="r">Amount</th><th>CRM Filter</th></tr></thead>
-                      <tbody>
-                        {state.simBatch.map((row, i) => {
-                          const r = analyzeSimInput(state, `BATCH-${i + 1}`, row);
-                          return (
-                            <tr key={`${row.rawId}-${i}`}>
-                              <td><b>{row.rawId}</b><div style={{ fontSize: 11, color: 'var(--muted)' }}>{row.channel} · {row.lang}</div></td>
-                              <td><span className="badge b-slate">{row.fileType || 'CSV Row'}</span></td>
-                              <td className="r mono">{money(row.amount)}</td>
-                              <td>{r.isDispute ? <span className="badge b-blue">Eligible ({row.crmCriticality})</span> : <span className="badge b-bad">Filtered Out</span>}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : preview.isDispute ? (
-                <div className="alert blue"><div><b>Ready for Intake:</b> Upstream CRM confirmed this is an eligible dispute. Click Import to let <b>Nora</b> assign priority bucket, sentiment heatmap, and policy route.</div></div>
-              ) : (
-                <div className="alert bad"><div><b>Filtered Out by CRM:</b> Non-dispute detected (password reset / compliment). Excluded before entering the Disputes Queue.</div></div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--muted)' }}>CRM Payload View</span>
-                <div className="fmt-tabs">
-                  {['visual', 'json', 'csv', 'txt'].map(tab => (
-                    <button key={tab} type="button" className={fmtTab === tab ? 'on' : ''} onClick={() => patchState({ simFormatTab: tab })}>
-                      {tab === 'visual' ? 'Visual' : `.${tab.toUpperCase()}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {fmtTab === 'visual' && (
-                <>
-                  <div className="info-grid" style={{ marginTop: 8 }}>
-                    <div className="info-tile"><span>Source</span><b>{fileType}</b></div>
-                    <div className="info-tile"><span>CRM Priority Tag</span><b>{tc.crmCriticality}</b></div>
-                    <div className="info-tile"><span>CRM Sender Check</span><b style={{ color: tc.crmVerified ? 'var(--ok)' : 'var(--bad)' }}>{tc.crmVerified ? '✓ Verified' : '✗ Mismatch'}</b></div>
-                  </div>
-                  <ul className="kv">
-                    <li><span>CRM reference</span><b className="mono">{tc.rawId} · Northbridge CRM</b></li>
-                    <li><span>Channel</span><b>{tc.channel} · {tc.lang}</b></li>
-                    <li><span>Account / Card Tier</span><b>{tc.cardType}</b></li>
-                    <li><span>Disputed Amount</span><b className="mono">{money(tc.amount)}</b></li>
-                    <li><span>Attachment</span><b>{tc.attachment ? `📎 ${tc.attachment.name} (${tc.attachment.type})` : 'None (Text-only)'}</b></li>
-                  </ul>
-                  <div className="msg-box" style={{ marginTop: 10, marginBottom: 0 }}>
-                    <div className="msg-h"><b>Sample Dispute Summary</b><span>Awaiting Nora Triage</span></div>
-                    <div className="msg-b">{tc.msg}</div>
-                  </div>
-                </>
-              )}
-              {fmtTab === 'json' && <pre className="crm-code">{JSON.stringify(crmEnvelope, null, 2)}</pre>}
-              {fmtTab === 'csv' && <pre className="crm-code">{csvSample}</pre>}
-              {fmtTab === 'txt' && <pre className="crm-code">{txtSample}</pre>}
-            </div>
+            <span className="mono" style={{ fontSize: 12, color: '#475569' }}>
+              {previewCases.length} records · {money(previewCases.reduce((s, c) => s + (c.amount || 0), 0))} total
+            </span>
           </div>
+
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
+              <thead>
+                <tr style={{ background: '#FAFBFE', borderBottom: '1px solid #EEF1F6', fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 18px' }}>Case</th>
+                  <th style={{ padding: '10px 12px' }}>Account / Card</th>
+                  <th style={{ padding: '10px 12px' }}>Channel</th>
+                  <th style={{ padding: '10px 12px' }}>Rule → Queue</th>
+                  <th style={{ padding: '10px 12px' }}>Status</th>
+                  <th style={{ padding: '10px 18px', textAlign: 'right' }}>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {previewCases.map(c => {
+                  const b = classifyBucket(c);
+                  const dot = b === 'red' ? '#DC2626' : b === 'green' ? '#059669' : '#D97706';
+                  const rule = evalRule(c, state.l2Threshold, null, state);
+                  const open = expandedPreviewId === c.id;
+                  return (
+                    <React.Fragment key={c.id}>
+                      <tr
+                        onClick={() => setExpandedPreviewId(open ? null : c.id)}
+                        style={{ borderBottom: '1px solid #EEF1F6', cursor: 'pointer', fontSize: 13, background: open ? '#F8FAFC' : '#FFFFFF' }}
+                      >
+                        <td style={{ padding: '11px 18px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {open ? <ChevronDown size={14} style={{ color: '#64748B', flex: 'none' }} /> : <ChevronRight size={14} style={{ color: '#64748B', flex: 'none' }} />}
+                            <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: dot, flex: 'none' }} />
+                            <b className="mono" style={{ color: '#01143F' }}>{c.id}</b>
+                            <span style={{ color: '#334155' }}>{c.title}</span>
+                          </div>
+                        </td>
+                        <td style={{ padding: '11px 12px', color: '#475569' }}>{c.cardType || c.segment}</td>
+                        <td style={{ padding: '11px 12px', fontSize: 12, color: '#475569' }}>{c.channel} ({c.lang})</td>
+                        <td className="mono" style={{ padding: '11px 12px', fontSize: 12, color: '#334155' }}>
+                          {rule.id} → {rule.queue}
+                        </td>
+                        <td style={{ padding: '11px 12px', fontSize: 12, color: '#475569' }}>{c.status.replace(/_/g, ' ')}</td>
+                        <td className="mono" style={{ padding: '11px 18px', textAlign: 'right', fontWeight: 600, color: '#01143F' }}>
+                          {money(c.amount)}
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #EEF1F6' }}>
+                          <td colSpan={6} style={{ padding: '14px 24px 16px 44px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+                              <div>
+                                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', marginBottom: 6 }}>
+                                  CRM message ({c.rawId})
+                                </div>
+                                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#1E293B', whiteSpace: 'pre-wrap' }}>
+                                  {c.msg}
+                                </p>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', marginBottom: 6 }}>
+                                  Reply draft
+                                </div>
+                                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: '#64748B' }}>
+                                  Empty on intake — draft is generated only when you open the case and work on it.
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Stored cases preview */}
+      <section
+        style={{
+          borderRadius: 14,
+          background: '#FFFFFF',
+          border: '1px solid #E2E6F0',
+          overflow: 'hidden'
+        }}
+      >
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <b style={{ fontSize: 15, fontWeight: 600, color: '#01143F' }}>Stored disputes</b>
+          <span className="mono" style={{ fontSize: 12, color: '#64748B' }}>{cases.length} in localStorage</span>
         </div>
-      </div>
-    </>
+
+        {cases.length === 0 ? (
+          <div style={{ padding: '44px 20px', textAlign: 'center', color: '#64748B', fontSize: 13.5 }}>
+            No disputes in storage yet. Click <b style={{ color: '#01143F' }}>Load 10 sample disputes</b> above to populate the workspace.
+          </div>
+        ) : (
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
+              <thead>
+                <tr style={{ background: '#FAFBFE', borderBottom: '1px solid #EEF1F6', fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 18px' }}>Case</th>
+                  <th style={{ padding: '10px 12px' }}>Account / Card</th>
+                  <th style={{ padding: '10px 12px' }}>Rule → Queue</th>
+                  <th style={{ padding: '10px 12px' }}>Status</th>
+                  <th style={{ padding: '10px 18px', textAlign: 'right' }}>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cases.slice(0, 20).map(c => {
+                  const b = classifyBucket(c);
+                  const dot = b === 'red' ? '#DC2626' : b === 'green' ? '#059669' : '#D97706';
+                  const rule = evalRule(c, state.l2Threshold, null, state);
+                  return (
+                    <tr
+                      key={c.id}
+                      onClick={() => go('workspace', c.id)}
+                      style={{ borderBottom: '1px solid #EEF1F6', cursor: 'pointer', fontSize: 13 }}
+                    >
+                      <td style={{ padding: '12px 18px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: dot, flex: 'none' }} />
+                          <b className="mono" style={{ color: '#01143F' }}>{c.id}</b>
+                          <span style={{ color: '#475569' }}>{c.title}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px', color: '#475569' }}>{c.cardType || c.segment}</td>
+                      <td className="mono" style={{ padding: '12px', fontSize: 12, color: '#334155' }}>
+                        {rule.id} → {rule.queue}
+                      </td>
+                      <td style={{ padding: '12px', fontSize: 12, color: '#475569' }}>
+                        {c.status === 'open'
+                          ? (c.noraAnalyzed === false || (!c.noraAnalyzed && !String(c.draft || '').trim())
+                            ? 'New · Unreviewed'
+                            : 'Ready for review')
+                          : c.status.replace(/_/g, ' ')}
+                      </td>
+                      <td className="mono" style={{ padding: '12px 18px', textAlign: 'right', fontWeight: 600, color: '#01143F' }}>
+                        {money(c.amount)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

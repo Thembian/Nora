@@ -1,172 +1,85 @@
-import React from 'react';
-import { DASH_SERIES } from '../../data/seedData.js';
+import React, { useRef } from 'react';
 import {
   classifyBucket,
   effectiveQueue,
   evalRule,
-  getActiveRuleset,
-  getReputationalRisk,
   getSentiment
 } from '../../engine/rulesEngine.js';
-import { getDefaultDashboard, useNora } from '../../state/NoraContext.jsx';
+import { useNora } from '../../state/NoraContext.jsx';
 import { money } from '../../utils/format.js';
-import { SentimentBadge, SentimentHeatmap } from '../shared/SentimentUI.jsx';
+import { useExposureHero } from './useExposureHero.js';
 
-function SparkSvg({ vals, col }) {
-  const max = Math.max(...vals);
-  const min = Math.min(...vals);
-  const span = Math.max(1, max - min);
-  const pts = vals.map((v, i) => {
-    const x = 2 + i * (64 / Math.max(1, vals.length - 1));
-    const y = 21 - ((v - min) / span) * 18;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-  return (
-    <svg className="kpi-spark" viewBox="0 0 68 24" aria-hidden="true">
-      <polyline fill="none" stroke={col} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-    </svg>
-  );
-}
-
-function AreaSvg({ vals, maxV, col, fillCol, labels, targetVal }) {
-  const W = 380, H = 152, padL = 34, padR = 12, padT = 14, padB = 24;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const yTicks = [0, Math.round(maxV / 2), maxV];
-  const coords = vals.map((v, i) => {
-    const x = padL + i * (plotW / Math.max(1, vals.length - 1));
-    const y = padT + plotH - (Math.min(maxV, v) / maxV) * plotH;
-    return [x, y, v];
-  });
-  const pts = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
-  const areaPts = `${padL},${padT + plotH} ${pts} ${coords[coords.length - 1][0].toFixed(1)},${padT + plotH}`;
-  const ty = targetVal !== undefined ? padT + plotH - (targetVal / maxV) * plotH : null;
-
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
-      {yTicks.map(t => {
-        const y = padT + plotH - (t / maxV) * plotH;
-        return (
-          <g key={t}>
-            <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#E2E8F0" strokeDasharray={t === 0 ? undefined : '3 3'} />
-            <text x={padL - 6} y={y + 3} fontSize="9.5" fill="#64748B" textAnchor="end">{t}</text>
-          </g>
-        );
-      })}
-      {ty !== null && <line x1={padL} y1={ty} x2={W - padR} y2={ty} stroke="#DC2626" strokeDasharray="4 3" strokeWidth="1.2" />}
-      <polygon points={areaPts} fill={fillCol} opacity="0.18" />
-      <polyline fill="none" stroke={col} strokeWidth="2.2" points={pts} />
-      {coords.map((c, i) => (
-        <g key={labels[i]}>
-          <circle cx={c[0]} cy={c[1]} r="3.2" fill={col} stroke="#fff" strokeWidth="1.5">
-            <title>{labels[i]}: {c[2]}</title>
-          </circle>
-          <text x={c[0]} y={H - 6} textAnchor="middle" fontSize="9.5" fill="#64748B">{labels[i]}</text>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function DashCommandBar({ showGranularity }) {
-  const { state, patchState, go, setDefaultDashboard } = useNora();
-  const openCases = state.cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
-  const bCounts = {
-    red: openCases.filter(c => classifyBucket(c) === 'red'),
-    amber: openCases.filter(c => classifyBucket(c) === 'amber'),
-    green: openCases.filter(c => classifyBucket(c) === 'green')
-  };
-  const bAmt = k => bCounts[k].reduce((s, c) => s + c.amount, 0);
-  const mode = state.dashMode || 'command';
-  const isDef = mode === getDefaultDashboard();
-
-  const jumpBucket = bucket => {
-    patchState({ qBucket: bucket });
-    go('queue');
-  };
-
-  return (
-    <>
-      <div className="dash-cmd">
-        <div className="dash-pulse-pills">
-          <span className="dash-pulse-lbl">Live Queue Pulse</span>
-          <button type="button" className="pulse-pill red" onClick={() => jumpBucket('red')}>
-            <i /> Red · {bCounts.red.length} <span className="mono" style={{ color: 'var(--muted)' }}>({money(bAmt('red'))})</span>
-          </button>
-          <button type="button" className="pulse-pill amber" onClick={() => jumpBucket('amber')}>
-            <i /> Amber · {bCounts.amber.length} <span className="mono" style={{ color: 'var(--muted)' }}>({money(bAmt('amber'))})</span>
-          </button>
-          <button type="button" className="pulse-pill green" onClick={() => jumpBucket('green')}>
-            <i /> Green · {bCounts.green.length} <span className="mono" style={{ color: 'var(--muted)' }}>({money(bAmt('green'))})</span>
-          </button>
-        </div>
-
-        <div className="dash-cmd-right">
-          {showGranularity && (
-            <div className="seg" role="group" aria-label="Dashboard timeframe">
-              {['Hour', 'Day', 'Month', 'Year'].map(g => (
-                <button key={g} type="button" className={state.granularity === g ? 'on' : ''} onClick={() => patchState({ granularity: g })}>
-                  {g}
-                </button>
-              ))}
-            </div>
-          )}
-          <button type="button" className="btn pri sm" onClick={() => jumpBucket('red')}>Work Red Bucket →</button>
-        </div>
-      </div>
-
-      <div className="dash-float-widget" role="region" aria-label="Dashboard view switcher">
-        <label htmlFor="dashModeSel" className="dash-float-lbl">Dashboard</label>
-        <select id="dashModeSel" className="dash-select" value={mode} onChange={e => patchState({ dashMode: e.target.value })}>
-          <option value="command">Executive Command Center</option>
-          <option value="triage_ops">Triage &amp; SLA Operations Floor</option>
-          <option value="ai_quality">Nora AI &amp; Quality Scorecard</option>
-          <option value="financial_risk">Financial Exposure &amp; Legal Risk</option>
-          <option value="customer_cx">Customer Experience &amp; Closure Pulse</option>
-        </select>
-        {isDef
-          ? <span className="dash-default-ok" title="This dashboard loads automatically">✓ Default</span>
-          : <button type="button" className="dash-default-btn" onClick={() => setDefaultDashboard(mode)}>Set Default</button>}
-      </div>
-    </>
-  );
-}
-
-function DashboardCommand() {
+export function Dashboard() {
   const { state, patchState, go } = useNora();
-  const d = DASH_SERIES[state.granularity];
-  const openCases = state.cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
+  const heroCanvasRef = useRef(null);
+  useExposureHero(heroCanvasRef);
+
+  const cases = state.role === 'L2'
+    ? state.cases.filter(c => effectiveQueue(c, state) === 'L2')
+    : state.cases;
+  const openCases = cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
   const openCount = openCases.length;
   const openExposure = openCases.reduce((s, c) => s + c.amount, 0);
-  const urgentSlaCount = openCases.filter(c => c.status === 'open' && c.slaMinsLeft <= 30).length;
-  const handbackCount = state.cases.filter(c => c.status === 'crm_handback').length;
-  const v2Count = state.cases.filter(c => c.version > 1).length;
-  const rated = state.cases.filter(c => c.rating !== null);
-  const unsatCount = rated.filter(c => c.rating <= 2).length;
-  const liveUnsatPct = rated.length ? ((unsatCount / rated.length) * 100).toFixed(1) + '%' : d.kpi.unsat;
+
+  const reviewCases = cases.filter(c => c.status === 'open');
+  const awaitingCases = cases.filter(c => c.status === 'awaiting_customer');
+  const outboxCases = cases.filter(c => c.status === 'crm_handback');
+  const deliveredCases = cases.filter(c => c.status === 'delivered' || c.status === 'closed');
+  const exceptionCases = cases.filter(c => c.status === 'tech_exception');
+
+  const l1Count = reviewCases.filter(c => effectiveQueue(c, state) === 'L1').length;
+  const l2Count = reviewCases.filter(c => effectiveQueue(c, state) === 'L2').length;
+  const urgentSlaCount = reviewCases.filter(c => c.slaMinsLeft <= 30).length;
+  const v2Count = cases.filter(c => c.version > 1).length;
 
   const bCounts = {
     red: openCases.filter(c => classifyBucket(c) === 'red'),
     amber: openCases.filter(c => classifyBucket(c) === 'amber'),
     green: openCases.filter(c => classifyBucket(c) === 'green')
   };
-  const totalOpen = Math.max(1, openCount);
-  const bPct = k => Math.round((bCounts[k].length / totalOpen) * 100);
   const bAmt = k => bCounts[k].reduce((s, c) => s + c.amount, 0);
 
-  const sentCounts = [
-    { lbl: '1/3 · Calm', cnt: openCases.filter(c => getSentiment(c).key === 'Calm').length, fill: '#047857' },
-    { lbl: '2/3 · Frustrated', cnt: openCases.filter(c => getSentiment(c).key === 'Frustrated').length, fill: '#f6a64c' },
-    { lbl: '3/3 · Angry', cnt: openCases.filter(c => getSentiment(c).key === 'Angry').length, fill: '#991B1B' }
+  const pipelineTotal = Math.max(1, cases.length);
+  const pipelineStages = [
+    {
+      step: 'Step 11',
+      label: 'Human review',
+      sub: `${l1Count} L1 · ${l2Count} L2`,
+      cnt: reviewCases.length,
+      col: 'var(--navy-700, #022169)',
+      onClick: () => {
+        patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'all' });
+        go('queue');
+      }
+    },
+    {
+      step: 'Step 15',
+      label: 'Awaiting evidence',
+      sub: `Paused (${state.timeoutDays}d window)`,
+      cnt: awaitingCases.length,
+      col: 'var(--orange-500, #FFAB4C)',
+      onClick: () => {
+        patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'awaiting' });
+        go('queue');
+      }
+    },
+    {
+      step: 'Step 12',
+      label: 'Outbox queued',
+      sub: 'Approved for CRM pickup',
+      cnt: outboxCases.length,
+      col: 'var(--navy-500, #2F4FA3)',
+      onClick: () => go('handback')
+    },
+    {
+      step: 'Steps 13–14',
+      label: 'Delivered / closed',
+      sub: 'Official status in CRM',
+      cnt: deliveredCases.length,
+      col: 'var(--ok, #047857)',
+      onClick: () => go('handback')
+    }
   ];
-
-  const maxV = Math.max(...d.handled, 1);
-  const yTop = Math.ceil(maxV * 1.15);
-  const W = 620, H = 205, padL = 44, padR = 12, padT = 18, padB = 28;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const slotW = plotW / d.labels.length;
-  const bw = Math.min(34, Math.max(14, Math.floor(slotW * 0.44)));
 
   const radarTab = state.dashRadarTab || 'urgent';
   const radarPool = openCases.filter(c => {
@@ -176,707 +89,598 @@ function DashboardCommand() {
     return c.uc || classifyBucket(c) === 'red';
   });
 
-  const accVal = parseFloat(d.kpi.acc) || 95;
-  const agreeVal = parseFloat(d.kpi.agree) || 89;
-  const l1Val = parseInt(d.kpi.l1u, 10) || 71;
-  const l2Val = parseInt(d.kpi.l2u, 10) || 78;
-
   return (
-    <>
-      <DashCommandBar showGranularity />
-
-      <div className="dash-kpi-5">
-        <div className="card kpi">
-          <div className="kpi-top-row">
-            <div><div className="lbl">Disputes Handled <span>({state.granularity})</span></div><div className="val">{d.kpi.handled}</div></div>
-            <SparkSvg vals={d.handled} col="#072462" />
-          </div>
-          <div className="delta"><b className="up">↑ 12.4%</b> vs prior {state.granularity.toLowerCase()}</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top-row">
-            <div><div className="lbl">Avg Disposal Speed <span>({state.granularity})</span></div><div className="val">{d.kpi.disposal}</div></div>
-            <SparkSvg vals={d.disposalMins} col="#047857" />
-          </div>
-          <div className="delta"><b className="up">↓ 41%</b> faster with Nora brief</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top-row">
-            <div><div className="lbl">Open Backlog <span>(Live)</span></div><div className="val">{openCount}</div></div>
-            <span className="badge b-amber mono">{money(openExposure)}</span>
-          </div>
-          <div className="delta">{v2Count} reopened as <b>v2</b></div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top-row">
-            <div><div className="lbl">Unsatisfactory CSAT <span>(≤2★)</span></div><div className="val">{liveUnsatPct}</div></div>
-            <SparkSvg vals={d.unsat} col="#DC2626" />
-          </div>
-          <div className="delta">Target &lt; 5.0% · {rated.length} live ratings</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top-row">
-            <div><div className="lbl">CRM Handback &amp; SLA</div><div className="val">{handbackCount}</div></div>
-            <span className={`badge ${urgentSlaCount ? 'b-bad' : 'b-ok'}`}>{urgentSlaCount} ≤30m SLA</span>
-          </div>
-          <div className="delta">Awaiting CRM recipient check</div>
-        </div>
-      </div>
-
-      <div className="dash-split">
-        <div className="card">
-          <div className="card-h">
-            <h3>Dispute Volume &amp; Open Backlog ({state.granularity})</h3>
-            <span style={{ fontSize: 11.5, color: 'var(--muted)' }}><span style={{ color: '#072462' }}>■</span> Handled &nbsp; <span style={{ color: '#f6a64c' }}>■</span> Open Backlog</span>
-          </div>
-          <div className="card-b">
-            <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
-              {[0, 0.5, 1].map(f => {
-                const val = Math.round(yTop * f);
-                const y = padT + plotH - f * plotH;
-                return (
-                  <g key={f}>
-                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#E2E8F0" strokeDasharray={f === 0 ? undefined : '3 3'} />
-                    <text x={padL - 6} y={y + 3} fontSize="10" fill="#64748B" textAnchor="end">{val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val}</text>
-                  </g>
-                );
-              })}
-              {d.labels.map((lbl, i) => {
-                const x = padL + i * slotW + (slotW - (bw + 12)) / 2;
-                const h1 = Math.max(3, Math.round((d.handled[i] / yTop) * plotH));
-                const y1 = padT + plotH - h1;
-                const h2 = Math.max(4, Math.round((d.open[i] / yTop) * plotH * 3));
-                const y2 = padT + plotH - Math.min(plotH, h2);
-                const valLbl = d.handled[i] >= 1000 ? `${(d.handled[i] / 1000).toFixed(1)}k` : d.handled[i];
-                return (
-                  <g key={lbl}>
-                    <rect x={x} y={y1} width={bw} height={h1} rx="3" fill="#072462" opacity="0.92"><title>{lbl} Handled: {d.handled[i]}</title></rect>
-                    <text x={x + bw / 2} y={y1 - 4} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#072462">{valLbl}</text>
-                    <rect x={x + bw + 3} y={y2} width="9" height={Math.min(plotH, h2)} rx="2" fill="#f6a64c"><title>{lbl} Open: {d.open[i]}</title></rect>
-                    <text x={x + bw / 2 + 4} y={H - 8} textAnchor="middle" fontSize="10.5" fill="#64748B">{lbl}</text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Live Triage &amp; 3-Stage Sentiment</h3><span className="badge b-navy">{openCount} Open</span></div>
-          <div className="card-b">
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Priority Bucket Share</div>
-            <div className="pulse-stack" aria-label="Bucket share">
-              <button type="button" style={{ width: `${Math.max(4, bPct('red'))}%`, background: 'var(--bad)' }} title={`Red: ${bCounts.red.length}`} onClick={() => { patchState({ qBucket: 'red' }); go('queue'); }} />
-              <button type="button" style={{ width: `${Math.max(4, bPct('amber'))}%`, background: 'var(--warn)' }} title={`Amber: ${bCounts.amber.length}`} onClick={() => { patchState({ qBucket: 'amber' }); go('queue'); }} />
-              <button type="button" style={{ width: `${Math.max(4, bPct('green'))}%`, background: 'var(--ok)' }} title={`Green: ${bCounts.green.length}`} onClick={() => { patchState({ qBucket: 'green' }); go('queue'); }} />
-            </div>
-            <div className="pulse-rows">
-              {[['red', 'b-bad', 'Red · Urgent'], ['amber', 'b-amber', 'Amber · Review'], ['green', 'b-ok', 'Green · Easy']].map(([k, cls, lbl]) => (
-                <button key={k} type="button" className="pulse-row" onClick={() => { patchState({ qBucket: k }); go('queue'); }}>
-                  <span><span className={`badge ${cls}`}>{lbl}</span></span>
-                  <span className="mono"><b>{bCounts[k].length}</b> cases · {money(bAmt(k))}</span>
-                </button>
-              ))}
-            </div>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginTop: 14 }}>3-Stage Sentiment Mix (Open Queue)</div>
-            <div className="sent-meter-list">
-              {sentCounts.map(s => (
-                <div className="sent-meter-row" key={s.lbl}>
-                  <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{s.lbl}</span>
-                  <div className="sent-meter-track"><div className="sent-meter-fill" style={{ width: `${Math.round((s.cnt / totalOpen) * 100)}%`, background: s.fill }} /></div>
-                  <span className="mono" style={{ textAlign: 'right' }}><b>{s.cnt}</b> ({Math.round((s.cnt / totalOpen) * 100)}%)</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="dash-perf-grid">
-        <div className="card">
-          <div className="card-h"><h3>Unsatisfactory CSAT (≤2★)</h3><span className="badge b-ok">Target &lt; 5.0%</span></div>
-          <div className="card-b"><AreaSvg vals={d.unsat} maxV={10} col="#DC2626" fillCol="#FECACA" labels={d.labels} targetVal={5} /></div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Nora Accuracy &amp; Agreement</h3><span className="badge b-ok">Speed: {d.kpi.disposal}</span></div>
-          <div className="card-b">
-            <div className="eff-bars">
-              <div>
-                <div className="eff-item-h"><span>First-Pass Accuracy</span><b className="mono" style={{ color: 'var(--ok)' }}>{d.kpi.acc}</b></div>
-                <div className="eff-track"><div className="eff-fill" style={{ width: `${accVal}%`, background: 'var(--ok)' }} /></div>
-              </div>
-              <div>
-                <div className="eff-item-h"><span>Human Agreement (Drafts Kept)</span><b className="mono" style={{ color: 'var(--navy)' }}>{d.kpi.agree}</b></div>
-                <div className="eff-track"><div className="eff-fill" style={{ width: `${agreeVal}%`, background: 'var(--navy)' }} /></div>
-              </div>
-            </div>
-            <div style={{ marginTop: 10 }}><AreaSvg vals={d.noraAcc} maxV={100} col="#047857" fillCol="#A7F3D0" labels={d.labels} /></div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Team Capacity Utilization</h3><span className="badge b-blue">{state.granularity}</span></div>
-          <div className="card-b">
-            <div className="eff-bars">
-              <div>
-                <div className="eff-item-h"><span>L1 Analyst Load (Freed by Nora)</span><b className="mono" style={{ color: 'var(--navy)' }}>{d.kpi.l1u}</b></div>
-                <div className="eff-track"><div className="eff-fill" style={{ width: `${l1Val}%`, background: 'var(--navy)' }} /></div>
-              </div>
-              <div>
-                <div className="eff-item-h"><span>L2 Manager Load</span><b className="mono" style={{ color: 'var(--escalation)' }}>{d.kpi.l2u}</b></div>
-                <div className="eff-track"><div className="eff-fill" style={{ width: `${l2Val}%`, background: 'var(--amber)' }} /></div>
-              </div>
-            </div>
-            <div style={{ marginTop: 10 }}><AreaSvg vals={d.l1Util} maxV={100} col="#072462" fillCol="#BFDBFE" labels={d.labels} /></div>
-          </div>
-        </div>
-      </div>
-
-      <div className="radar-head">
+    <div className="lunar-dash">
+      <div className="lunar-intro">
         <div>
-          <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700 }}>Priority Action Radar</h3>
-          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Live cases sorted for immediate review — click any card to open Workspace</span>
+          <small className="lunar-eyebrow">OPERATIONS OVERVIEW</small>
+          <h2 className="lunar-h1">Live operations<span className="lunar-dot">.</span></h2>
+          <p className="lunar-sub">
+            {openCount} active disputes · {urgentSlaCount} SLA at risk (≤30m) · {outboxCases.length} ready for CRM outbox
+          </p>
         </div>
-        <div className="f-pills">
-          <button type="button" className={`fp ${radarTab === 'urgent' ? 'on' : ''}`} onClick={() => patchState({ dashRadarTab: 'urgent' })}>Urgent / Red <span>{bCounts.red.length}</span></button>
-          <button type="button" className={`fp ${radarTab === 'awaiting' ? 'on' : ''}`} onClick={() => patchState({ dashRadarTab: 'awaiting' })}>Awaiting Customer <span>{openCases.filter(c => c.status === 'awaiting_customer').length}</span></button>
-          <button type="button" className={`fp ${radarTab === 'v2' ? 'on' : ''}`} onClick={() => patchState({ dashRadarTab: 'v2' })}>v2 Reopened <span>{v2Count}</span></button>
-          <button type="button" className={`fp ${radarTab === 'all' ? 'on' : ''}`} onClick={() => patchState({ dashRadarTab: 'all' })}>All Hero &amp; Red</button>
+
+        <div className="lunar-intro-actions">
+          <button
+            type="button"
+            className="lunar-amber-btn"
+            onClick={() => {
+              patchState({ qBucket: 'red', qConsoleTab: 'todo', qFilter: 'all' });
+              go('queue');
+            }}
+          >
+            Urgent queue ↗
+          </button>
         </div>
       </div>
 
-      <div className="radar-grid">
-        {radarPool.length ? radarPool.map(c => {
-          const b = classifyBucket(c);
-          const pct = c.slaTotalMins ? Math.max(4, Math.min(100, Math.round((c.slaMinsLeft / c.slaTotalMins) * 100))) : 0;
-          const barCol = c.slaMinsLeft <= 15 ? 'var(--bad)' : c.slaMinsLeft <= 60 ? 'var(--warn)' : 'var(--ok)';
-          return (
-            <div
-              key={c.id}
-              className={`card radar-card ${b}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => go('workspace', c.id)}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') go('workspace', c.id); }}
-            >
-              <div className="radar-meta">
-                <span className="badge b-navy mono">{c.id}</span>
-                <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-                  <SentimentBadge c={c} />
-                  <span className={`badge ${c.crmCriticality === 'High' ? 'b-bad' : c.crmCriticality === 'Medium' ? 'b-amber' : 'b-slate'}`}>{c.crmCriticality} CRM</span>
-                </div>
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>{c.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{c.rawId} · <span className="mono">{money(c.amount)}</span> · {c.channel} ({c.lang})</div>
-              </div>
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {c.legalRisk === 'High' && <span className="badge b-escalation">Legal High</span>}
-                {c.version > 1 && <span className="badge b-warn">v2 Reopened</span>}
-                {c.recordConflict && <span className="badge b-bad">Record Conflict</span>}
-                {c.cardAction && <span className="badge b-blue">Card Block Links</span>}
-                <span className="badge b-slate">{effectiveQueue(c, state)}</span>
-              </div>
-              <div className="radar-foot">
-                <div style={{ flex: 1, maxWidth: 160 }}>
-                  {c.status === 'awaiting_customer' ? (
-                    <span className="badge b-warn">Paused ({state.timeoutDays}d)</span>
-                  ) : (
-                    <>
-                      <span className="mono" style={{ fontSize: 11, color: c.slaMinsLeft <= 15 ? 'var(--bad)' : 'var(--muted)' }}>{c.slaMinsLeft}m SLA left</span>
-                      <div className="sla-bar"><i style={{ width: `${pct}%`, background: barCol }} /></div>
-                    </>
-                  )}
-                </div>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--navy)' }}>Open Case →</span>
-              </div>
-            </div>
-          );
-        }) : (
-          <div className="card" style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
-            No cases in this Priority Radar filter.
+      <div className="lunar-grid">
+        {/* Row 1: 4 Live KPIs */}
+        <section className="lunar-card lunar-hero">
+          <svg
+            className="lunar-hero-bg"
+            viewBox="0 0 680 220"
+            fill="none"
+            preserveAspectRatio="xMaxYMid slice"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="heroBg" x1="0" y1="0" x2="680" y2="220" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#022169" />
+                <stop offset="56%" stopColor="#011746" />
+                <stop offset="100%" stopColor="#011033" />
+              </linearGradient>
+              <radialGradient id="heroNavyGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(565 24) rotate(135) scale(340 240)">
+                <stop offset="0%" stopColor="#4A6FD1" stopOpacity="0.28" />
+                <stop offset="55%" stopColor="#2F4FA3" stopOpacity="0.08" />
+                <stop offset="100%" stopColor="#01143F" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="heroAmberGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(610 212) rotate(-145) scale(220 140)">
+                <stop offset="0%" stopColor="#FFAB4C" stopOpacity="0.11" />
+                <stop offset="100%" stopColor="#FFAB4C" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="heroWaveFill" x1="360" y1="120" x2="680" y2="220" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#9AACE0" stopOpacity="0" />
+                <stop offset="55%" stopColor="#9AACE0" stopOpacity="0.075" />
+                <stop offset="100%" stopColor="#9AACE0" stopOpacity="0.02" />
+              </linearGradient>
+              <linearGradient id="heroWave1" x1="340" y1="160" x2="680" y2="70" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#9AACE0" stopOpacity="0" />
+                <stop offset="45%" stopColor="#9AACE0" stopOpacity="0.26" />
+                <stop offset="100%" stopColor="#E3E8F6" stopOpacity="0.14" />
+              </linearGradient>
+              <linearGradient id="heroWave2" x1="380" y1="190" x2="680" y2="118" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FFAB4C" stopOpacity="0" />
+                <stop offset="52%" stopColor="#FFAB4C" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#FFCB8F" stopOpacity="0.10" />
+              </linearGradient>
+              <linearGradient id="heroArcFade" x1="420" y1="0" x2="680" y2="220" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.16" />
+                <stop offset="65%" stopColor="#FFFFFF" stopOpacity="0.06" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </linearGradient>
+              <pattern id="heroDots" width="18" height="18" patternUnits="userSpaceOnUse">
+                <circle cx="1" cy="1" r="1" fill="#C7D6F5" fillOpacity="0.22" />
+              </pattern>
+              <radialGradient id="heroDotMaskGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(560 95) scale(210 150)">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </radialGradient>
+              <mask id="heroDotMask">
+                <rect width="680" height="220" fill="url(#heroDotMaskGrad)" />
+              </mask>
+            </defs>
+
+            <rect width="680" height="220" fill="url(#heroBg)" />
+            <rect width="680" height="220" fill="url(#heroNavyGlow)" />
+            <rect width="680" height="220" fill="url(#heroAmberGlow)" />
+            <rect x="330" y="0" width="350" height="220" fill="url(#heroDots)" mask="url(#heroDotMask)" />
+
+            <g stroke="url(#heroArcFade)" strokeWidth="1">
+              <circle cx="628" cy="12" r="118" />
+              <circle cx="628" cy="12" r="176" strokeOpacity="0.7" />
+              <circle cx="628" cy="12" r="236" strokeOpacity="0.45" />
+              <circle cx="628" cy="12" r="296" strokeOpacity="0.25" />
+            </g>
+
+            <g stroke="#E3E8F6" strokeOpacity="0.14" strokeWidth="1">
+              <path d="M452 108h10M457 103v10" />
+              <path d="M598 156h8M602 152v8" />
+            </g>
+
+            <path d="M330 220 C405 188, 458 176, 518 144 C578 112, 622 92, 680 76 L680 220 Z" fill="url(#heroWaveFill)" />
+            <path d="M330 220 C405 188, 458 176, 518 144 C578 112, 622 92, 680 76" stroke="url(#heroWave1)" strokeWidth="1.25" />
+            <path d="M372 220 C438 196, 488 190, 542 168 C596 146, 636 130, 680 120" stroke="url(#heroWave2)" strokeWidth="1.1" />
+
+            <circle cx="518" cy="144" r="2.75" fill="#E3E8F6" fillOpacity="0.78" />
+            <circle cx="614" cy="140" r="2.5" fill="#FFCB8F" fillOpacity="0.88" />
+          </svg>
+          <canvas ref={heroCanvasRef} className="lunar-hero-bg" aria-hidden="true" />
+          <div className="lunar-between">
+            <small>TOTAL OPEN EXPOSURE</small>
           </div>
-        )}
-      </div>
-    </>
-  );
-}
+          <div className="lunar-big mono">{money(openExposure)}</div>
+          <small>{openCount} open disputes · {v2Count} reopened (v2)</small>
+          <button
+            type="button"
+            className="lunar-hero-link"
+            onClick={() => {
+              patchState({ qBucket: 'red', qConsoleTab: 'todo', qFilter: 'all' });
+              go('queue');
+            }}
+          >
+            {bCounts.red.length} urgent cases require attention ↗
+          </button>
+        </section>
 
-function DashboardTriageOps() {
-  const { state, go } = useNora();
-  const openCases = state.cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
-  const breaching = openCases.filter(c => c.status === 'open' && c.slaMinsLeft <= 15);
-  const dueSoon = openCases.filter(c => c.status === 'open' && c.slaMinsLeft > 15 && c.slaMinsLeft <= 60);
-  const paused = openCases.filter(c => c.status === 'awaiting_customer');
-  const handback = state.cases.filter(c => c.status === 'crm_handback');
-  const sumAmt = arr => arr.reduce((s, c) => s + c.amount, 0);
-  const bySla = (a, b) => (a.status === 'awaiting_customer' ? 9999 : a.slaMinsLeft) - (b.status === 'awaiting_customer' ? 9999 : b.slaMinsLeft);
+        <section
+          className="lunar-card lunar-metric lunar-metric-click"
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'all' });
+            go('queue');
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'all' });
+              go('queue');
+            }
+          }}
+        >
+          <div className="lunar-between">
+            <small>Needs review</small>
+            <span className={`lunar-dot-chip ${urgentSlaCount ? 'bad' : 'ok'}`} aria-hidden="true" />
+          </div>
+          <strong className={urgentSlaCount ? 'lunar-red mono' : 'mono'}>
+            {String(reviewCases.length).padStart(2, '0')}
+          </strong>
+          <small>{l1Count} L1 · {l2Count} L2 · {urgentSlaCount} SLA ≤30m</small>
+        </section>
 
-  const lanes = [
-    { key: 'red', title: 'Red · Work First', badge: 'b-bad', list: openCases.filter(c => classifyBucket(c) === 'red').sort(bySla) },
-    { key: 'amber', title: 'Amber · Human Review', badge: 'b-amber', list: openCases.filter(c => classifyBucket(c) === 'amber').sort(bySla) },
-    { key: 'green', title: 'Green · Easy Resolution', badge: 'b-ok', list: openCases.filter(c => classifyBucket(c) === 'green').sort(bySla) }
-  ];
+        <section
+          className="lunar-card lunar-metric lunar-metric-click"
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'awaiting' });
+            go('queue');
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'awaiting' });
+              go('queue');
+            }
+          }}
+        >
+          <div className="lunar-between">
+            <small>Awaiting evidence</small>
+            <span className="lunar-pill">Step 15</span>
+          </div>
+          <strong className="mono">
+            {String(awaitingCases.length).padStart(2, '0')}
+          </strong>
+          <small>{state.timeoutDays}d customer reply window</small>
+        </section>
 
-  const channels = ['Email', 'Web Form', 'Chat'].map(ch => ({ lbl: ch, cnt: openCases.filter(c => c.channel === ch).length }));
-  const langs = ['EN', 'ES'].map(lg => ({ lbl: lg === 'EN' ? 'English (EN)' : 'Español (ES)', cnt: openCases.filter(c => c.lang === lg).length }));
-  const risks = [
-    { lbl: 'Legal Threat (High)', cnt: openCases.filter(c => c.legalRisk === 'High').length, cls: 'b-bad' },
-    { lbl: 'Social / Reputational Risk', cnt: openCases.filter(c => getReputationalRisk(c).level === 'High').length, cls: 'b-bad' },
-    { lbl: 'Record Conflict', cnt: openCases.filter(c => c.recordConflict).length, cls: 'b-bad' },
-    { lbl: 'v2 Reopened', cnt: openCases.filter(c => c.version > 1).length, cls: 'b-warn' }
-  ];
+        <section
+          className="lunar-card lunar-metric lunar-metric-click"
+          role="button"
+          tabIndex={0}
+          onClick={() => go('handback')}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') go('handback'); }}
+        >
+          <div className="lunar-between">
+            <small>CRM outbox</small>
+            <span className="lunar-pill lunar-pill-ok">Step 12</span>
+          </div>
+          <strong className="mono">
+            {String(outboxCases.length).padStart(2, '0')}
+          </strong>
+          <small>{deliveredCases.length} delivered by CRM</small>
+        </section>
 
-  return (
-    <>
-      <DashCommandBar showGranularity={false} />
-
-      <div className="dash-kpi-5">
-        <div className="card kpi"><div className="lbl">Breaching SLA <span>(≤15m)</span></div><div className="val" style={{ color: 'var(--bad)' }}>{breaching.length}</div><div className="delta">{money(sumAmt(breaching))} at risk</div></div>
-        <div className="card kpi"><div className="lbl">Due Soon <span>(16–60m)</span></div><div className="val" style={{ color: 'var(--warn)' }}>{dueSoon.length}</div><div className="delta">{money(sumAmt(dueSoon))} in window</div></div>
-        <div className="card kpi"><div className="lbl">Awaiting Customer <span>(Paused)</span></div><div className="val">{paused.length}</div><div className="delta">{state.timeoutDays}d evidence timeout</div></div>
-        <div className="card kpi"><div className="lbl">CRM Handback Ready</div><div className="val" style={{ color: 'var(--ok)' }}>{handback.length}</div><div className="delta">Verified &amp; queued for CRM</div></div>
-        <div className="card kpi"><div className="lbl">Total Open Exposure</div><div className="val">{money(sumAmt(openCases))}</div><div className="delta">{openCases.length} active disputes</div></div>
-      </div>
-
-      <div className="kanban-3">
-        {lanes.map(l => (
-          <div className="kanban-col" key={l.key}>
-            <div className={`kanban-col-h ${l.key}`}>
-              <span className={`badge ${l.badge}`}>{l.title}</span>
-              <span className="mono" style={{ fontSize: 12 }}><b>{l.list.length}</b> · {money(sumAmt(l.list))}</span>
+        {/* Row 2: Reimagined Case Pipeline (4-stage flow) + Queue Health (exposure share) */}
+        <section
+          className="lunar-card lunar-wide"
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <h3 className="lunar-h2" style={{ margin: 0 }}>Case pipeline</h3>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>
+                Live workflow progression from review to CRM close
+              </p>
             </div>
-            <div className="kanban-list">
-              {l.list.length ? l.list.map(c => (
-                <div
-                  key={c.id}
-                  className="k-card"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => go('workspace', c.id)}
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') go('workspace', c.id); }}
+            <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: '#475569', paddingTop: 2 }}>
+              {cases.length} total
+            </span>
+          </div>
+
+          {/* 4-column clickable horizontal stage cards */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: 10,
+              flex: 1
+            }}
+          >
+            {pipelineStages.map(st => {
+              const pct = Math.round((st.cnt / pipelineTotal) * 100);
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={st.onClick}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '14px 14px 12px',
+                    borderRadius: 'var(--radius-control, 9px)',
+                    border: '1px solid #E2E6F0',
+                    background: '#FAFBFE',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}
                 >
-                  <div className="k-card-top">
-                    <span className="mono" style={{ fontWeight: 700, color: 'var(--navy)' }}>{c.id}</span>
-                    {c.status === 'awaiting_customer'
-                      ? <span className="badge b-warn">Paused</span>
-                      : <span className="mono" style={{ fontWeight: 700, color: c.slaMinsLeft <= 15 ? 'var(--bad)' : 'var(--muted)' }}>{c.slaMinsLeft}m left</span>}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: '#64748B', letterSpacing: '0.02em' }}>
+                      {st.step}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>
+                      {pct}%
+                    </span>
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>{c.rawId} · <span className="mono">{money(c.amount)}</span></div>
-                  <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.reason} · {c.channel} ({c.lang})</div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 2 }}>
-                    <SentimentBadge c={c} />
-                    <span className="badge b-slate">{effectiveQueue(c, state)}</span>
+
+                  <div>
+                    <strong
+                      className="mono"
+                      style={{
+                        display: 'block',
+                        fontSize: 30,
+                        fontWeight: 700,
+                        letterSpacing: '-0.04em',
+                        lineHeight: 1.05,
+                        color: '#01143F'
+                      }}
+                    >
+                      {st.cnt}
+                    </strong>
+                    <b style={{ display: 'block', marginTop: 6, fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
+                      {st.label}
+                    </b>
+                    <small style={{ display: 'block', marginTop: 2, fontSize: 12, color: '#64748B' }}>
+                      {st.sub}
+                    </small>
                   </div>
-                </div>
-              )) : <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>No open cases in this lane.</div>}
-            </div>
-          </div>
-        ))}
-      </div>
 
-      <div className="dash-perf-grid" style={{ marginBottom: 0 }}>
-        <div className="card">
-          <div className="card-h"><h3>Intake Channel Mix</h3><span className="badge b-slate">{openCases.length} Open</span></div>
-          <div className="card-b">
-            <div className="eff-bars">
-              {channels.map(ch => (
-                <div key={ch.lbl}>
-                  <div className="eff-item-h"><span>{ch.lbl}</span><b className="mono">{ch.cnt}</b></div>
-                  <div className="eff-track"><div className="eff-fill" style={{ width: `${Math.round((ch.cnt / Math.max(1, openCases.length)) * 100)}%`, background: 'var(--navy)' }} /></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Language Split</h3><span className="badge b-slate">EN / ES</span></div>
-          <div className="card-b">
-            <div className="eff-bars">
-              {langs.map(lg => (
-                <div key={lg.lbl}>
-                  <div className="eff-item-h"><span>{lg.lbl}</span><b className="mono">{lg.cnt}</b></div>
-                  <div className="eff-track"><div className="eff-fill" style={{ width: `${Math.round((lg.cnt / Math.max(1, openCases.length)) * 100)}%`, background: 'var(--ok)' }} /></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Active Risk Drivers</h3><span className="badge b-bad">Live Flags</span></div>
-          <div className="card-b">
-            <div className="pulse-rows">
-              {risks.map(r => (
-                <div className="pulse-row" key={r.lbl} style={{ cursor: 'default' }}>
-                  <span>{r.lbl}</span>
-                  <span className={`badge ${r.cnt ? r.cls : 'b-slate'} mono`}>{r.cnt}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function DashboardAiQuality() {
-  const { state, go } = useNora();
-  const d = DASH_SERIES[state.granularity];
-  const rs = getActiveRuleset(state);
-  const diverged = state.cases.filter(c => c.l1Review && c.l1Review.divergedFromAi);
-  const exceptions = state.cases.filter(c => c.status === 'tech_exception');
-  const rated = state.cases.filter(c => c.rating !== null);
-  const totalCases = Math.max(1, state.cases.length);
-
-  const ruleCounts = {};
-  (rs ? rs.rules : []).forEach(r => { ruleCounts[r.id] = { id: r.id, name: r.name, out: r.out, cnt: 0 }; });
-  state.cases.forEach(c => {
-    const hit = evalRule(c, state.l2Threshold, null, state);
-    if (ruleCounts[hit.id]) ruleCounts[hit.id].cnt++;
-  });
-  const ruleList = Object.values(ruleCounts);
-  const sampleCase = state.cases[0] || { id: 'Portfolio', sentiment: 'Calm' };
-
-  return (
-    <>
-      <DashCommandBar showGranularity />
-
-      <div className="dash-kpi-5">
-        <div className="card kpi"><div className="lbl">Nora First-Pass Accuracy</div><div className="val" style={{ color: 'var(--ok)' }}>{d.kpi.acc}</div><div className="delta">Model confidence ≥ 0.85</div></div>
-        <div className="card kpi"><div className="lbl">Human Agreement Rate</div><div className="val" style={{ color: 'var(--navy)' }}>{d.kpi.agree}</div><div className="delta">L1 drafts kept without rewrite</div></div>
-        <div className="card kpi"><div className="lbl">L1 Divergences <span>(Live)</span></div><div className="val" style={{ color: 'var(--warn)' }}>{diverged.length}</div><div className="delta">Flagged Amber for L2 Contrast</div></div>
-        <div className="card kpi"><div className="lbl">AI Exceptions <span>(Tech Ops)</span></div><div className="val" style={{ color: 'var(--bad)' }}>{exceptions.length}</div><div className="delta">Routed to Alex Rivera</div></div>
-        <div className="card kpi"><div className="lbl">Disposal Speed Gain</div><div className="val">{d.kpi.disposal}</div><div className="delta"><b className="up">↓ 41%</b> vs manual baseline</div></div>
-      </div>
-
-      <div className="dash-split">
-        <div className="card">
-          <div className="card-h">
-            <h3>Live Ruleset Trigger Distribution ({rs ? rs.id : 'RS-2026-001'})</h3>
-            <span className="badge b-navy">{state.cases.length} Total Cases</span>
-          </div>
-          <div className="card-b">
-            <div className="rule-dist-list">
-              {ruleList.map(r => (
-                <div className="rule-dist-row" key={r.id}>
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><b className="mono">{r.id}</b> · {r.name}</span>
-                  <div className="sent-meter-track"><div className="sent-meter-fill" style={{ width: `${Math.round((r.cnt / totalCases) * 100)}%`, background: r.out === 'L2' ? 'var(--amber)' : 'var(--navy)' }} /></div>
-                  <span className="mono" style={{ textAlign: 'right' }}><b>{r.cnt}</b> · {r.out}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>L1 Divergence &amp; Exception Feed</h3><span className="badge b-amber">{diverged.length + exceptions.length} Flagged</span></div>
-          <div className="card-b">
-            <div className="div-feed">
-              {exceptions.map(c => (
-                <div className="div-item bad" key={c.id}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="mono">{c.id} · {c.rawId}</b>
-                    <span className="badge b-bad">AI Exception</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{c.techNote || 'Reported for Tech Ops calibration.'}</div>
-                  <div><button type="button" className="btn sm" onClick={() => go('workspace', c.id)}>Inspect Case →</button></div>
-                </div>
-              ))}
-              {diverged.map(c => (
-                <div className="div-item" key={c.id}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="mono">{c.id} · {c.rawId}</b>
-                    <span className="badge b-amber">L1 Diverged</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{c.l1Review.notes}</div>
-                  <div><button type="button" className="btn sm" onClick={() => go('workspace', c.id)}>Compare Nora vs L1 →</button></div>
-                </div>
-              ))}
-              {diverged.length + exceptions.length === 0 && (
-                <div style={{ padding: 18, textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>Zero operator divergences or AI exceptions logged.</div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-h"><h3>Post-Closure Customer CSAT Distribution</h3><span className="badge b-slate">{rated.length} Rated Cases</span></div>
-        <div className="card-b">
-          <div className="csat-bars">
-            {[5, 4, 3, 2, 1].map(star => {
-              const n = rated.filter(c => c.rating === star).length;
-              return <div className="csat-col" key={star}><b>{n}</b><span>{star}★ {star <= 2 ? '(Unsat)' : star >= 4 ? '(Good)' : '(Neutral)'}</span></div>;
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: 'block',
+                      height: 3,
+                      width: '100%',
+                      borderRadius: 999,
+                      background: st.col
+                    }}
+                  />
+                </button>
+              );
             })}
           </div>
-        </div>
-      </div>
 
-      <SentimentHeatmap c={sampleCase} />
-    </>
-  );
-}
-
-function DashboardFinancialRisk() {
-  const { state, go } = useNora();
-  const openCases = state.cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
-  const sumAmt = arr => arr.reduce((s, c) => s + c.amount, 0);
-  const totalExp = sumAmt(openCases);
-  const legalCases = openCases.filter(c => c.legalRisk === 'High');
-  const aboveThr = openCases.filter(c => c.amount >= state.l2Threshold);
-  const conflictCases = openCases.filter(c => c.recordConflict);
-  const socialCases = openCases.filter(c => getReputationalRisk(c).level === 'High');
-
-  const segMap = {};
-  openCases.forEach(c => { segMap[c.segment] = (segMap[c.segment] || 0) + c.amount; });
-  const segList = Object.entries(segMap).sort((a, b) => b[1] - a[1]);
-  const maxSeg = Math.max(1, ...segList.map(x => x[1]));
-
-  const reasonMap = {};
-  openCases.forEach(c => {
-    if (!reasonMap[c.reason]) reasonMap[c.reason] = { cnt: 0, amt: 0 };
-    reasonMap[c.reason].cnt++;
-    reasonMap[c.reason].amt += c.amount;
-  });
-  const reasonList = Object.entries(reasonMap).sort((a, b) => b[1].amt - a[1].amt).slice(0, 6);
-  const maxReasonAmt = Math.max(1, ...reasonList.map(x => x[1].amt));
-
-  const thrGrid = [200, 300, 400, 500].map(lim => {
-    const hit = openCases.filter(c => c.amount >= lim);
-    return { lim, cnt: hit.length, amt: sumAmt(hit), isCur: state.l2Threshold === lim };
-  });
-
-  const topWatch = [...openCases].sort((a, b) => {
-    const sa = (a.legalRisk === 'High' ? 100000 : 0) + (getReputationalRisk(a).level === 'High' ? 50000 : 0) + a.amount;
-    const sb = (b.legalRisk === 'High' ? 100000 : 0) + (getReputationalRisk(b).level === 'High' ? 50000 : 0) + b.amount;
-    return sb - sa;
-  });
-
-  return (
-    <>
-      <DashCommandBar showGranularity={false} />
-
-      <div className="dash-kpi-5">
-        <div className="card kpi"><div className="lbl">Open Financial Exposure</div><div className="val">{money(totalExp)}</div><div className="delta">{openCases.length} active disputes</div></div>
-        <div className="card kpi"><div className="lbl">Legal Threat Exposure</div><div className="val" style={{ color: 'var(--bad)' }}>{money(sumAmt(legalCases))}</div><div className="delta">{legalCases.length} High Legal cases</div></div>
-        <div className="card kpi"><div className="lbl">Above L2 Limit <span>(≥${state.l2Threshold})</span></div><div className="val" style={{ color: 'var(--escalation)' }}>{aboveThr.length}</div><div className="delta">{money(sumAmt(aboveThr))} auto-escalated</div></div>
-        <div className="card kpi"><div className="lbl">Record Conflict Stake</div><div className="val" style={{ color: 'var(--warn)' }}>{money(sumAmt(conflictCases))}</div><div className="delta">{conflictCases.length} core-bank mismatch</div></div>
-        <div className="card kpi"><div className="lbl">Social / Rep Risk Stake</div><div className="val">{money(sumAmt(socialCases))}</div><div className="delta">{socialCases.length} public-threat flags</div></div>
-      </div>
-
-      <div className="dash-split">
-        <div className="card">
-          <div className="card-h"><h3>Exposure by Dispute Reason</h3><span className="badge b-navy mono">{money(totalExp)}</span></div>
-          <div className="card-b">
-            <div className="eff-bars">
-              {reasonList.map(([rsn, info]) => (
-                <div key={rsn}>
-                  <div className="eff-item-h"><span><b>{rsn}</b> <small style={{ color: 'var(--muted)' }}>({info.cnt} cases)</small></span><b className="mono">{money(info.amt)}</b></div>
-                  <div className="eff-track"><div className="eff-fill" style={{ width: `${Math.round((info.amt / maxReasonAmt) * 100)}%`, background: 'var(--navy)' }} /></div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Segment &amp; L2 Threshold Sensitivity</h3><button type="button" className="btn sm" onClick={() => go('rules')}>Configure Rules →</button></div>
-          <div className="card-b">
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 8 }}>Exposure by Customer Segment</div>
-            <div className="eff-bars" style={{ marginBottom: 14 }}>
-              {segList.map(([seg, amt]) => (
-                <div key={seg}>
-                  <div className="eff-item-h"><span><b>{seg}</b></span><b className="mono">{money(amt)} ({Math.round((amt / Math.max(1, totalExp)) * 100)}%)</b></div>
-                  <div className="eff-track"><div className="eff-fill" style={{ width: `${Math.round((amt / maxSeg) * 100)}%`, background: 'var(--amber)' }} /></div>
-                </div>
-              ))}
-            </div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 8 }}>L2 Threshold Simulation ($200 – $500)</div>
-            <div className="pulse-rows">
-              {thrGrid.map(t => (
-                <div className="pulse-row" key={t.lim} style={{ cursor: 'default', ...(t.isCur ? { borderColor: 'var(--navy)', background: '#EFF4FF' } : {}) }}>
-                  <span><b>≥ ${t.lim}</b> {t.isCur && <span className="badge b-navy">Active</span>}</span>
-                  <span className="mono"><b>{t.cnt}</b> L2 cases · {money(t.amt)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="radar-head">
-        <div>
-          <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700 }}>Exposure &amp; Legal Risk Ledger ({topWatch.length} Open Disputes)</h3>
-          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Ranked by Legal / Reputational severity and dollar amount</span>
-        </div>
-      </div>
-
-      <div className="radar-grid">
-        {topWatch.map(c => {
-          const rep = getReputationalRisk(c);
-          const b = classifyBucket(c);
-          return (
+          {/* Single proportional progress bar */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div
-              key={c.id}
-              className={`card radar-card ${b}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => go('workspace', c.id)}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') go('workspace', c.id); }}
+              aria-label="Case pipeline proportional distribution"
+              style={{
+                display: 'flex',
+                height: 6,
+                gap: 3,
+                borderRadius: 999,
+                overflow: 'hidden',
+                background: '#EEF1F6'
+              }}
             >
-              <div className="radar-meta">
-                <span className="badge b-navy mono">{c.id}</span>
-                <b className="mono" style={{ fontSize: 13, color: 'var(--ink)' }}>{money(c.amount)}</b>
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>{c.rawId} · <span style={{ fontWeight: 500, color: 'var(--muted)' }}>{c.segment}</span></div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{c.reason}</div>
-              </div>
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {c.legalRisk === 'High'
-                  ? <span className="badge b-bad">Legal: {c.legalTrigger ? c.legalTrigger.code : 'High'}</span>
-                  : <span className="badge b-ok">Legal: Clear</span>}
-                {rep.level === 'High' && <span className="badge b-bad">Social Risk</span>}
-                {c.recordConflict && <span className="badge b-bad">Record Conflict</span>}
-                <span className="badge b-slate">{effectiveQueue(c, state)}</span>
-              </div>
-              <div className="radar-foot">
-                <SentimentBadge c={c} />
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--navy)' }}>Open Case →</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-function DashboardCustomerCx() {
-  const { state, go } = useNora();
-  const rated = state.cases.filter(c => c.rating !== null);
-  const avgCsat = rated.length ? (rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(1) + '★' : '4.2★';
-  const satCount = rated.filter(c => c.rating >= 4).length;
-  const unsatCount = rated.filter(c => c.rating <= 2).length;
-  const v2Cases = state.cases.filter(c => c.version > 1);
-  const awaiting = state.cases.filter(c => c.status === 'awaiting_customer');
-  const closedOrHandback = state.cases.filter(c => c.status === 'crm_handback' || c.status === 'delivered' || c.status === 'closed');
-  const totalAll = Math.max(1, state.cases.length);
-  const sampleCase = state.cases[0] || { id: 'Portfolio', sentiment: 'Calm' };
-
-  const sentAll = [
-    { lbl: '1/3 · Calm', cnt: state.cases.filter(c => getSentiment(c).key === 'Calm').length, fill: '#047857' },
-    { lbl: '2/3 · Frustrated', cnt: state.cases.filter(c => getSentiment(c).key === 'Frustrated').length, fill: '#f6a64c' },
-    { lbl: '3/3 · Angry', cnt: state.cases.filter(c => getSentiment(c).key === 'Angry').length, fill: '#991B1B' }
-  ];
-
-  const chanBreakdown = ['Email', 'Web Form', 'Chat'].map(ch => {
-    const sub = state.cases.filter(c => c.channel === ch);
-    return { lbl: ch, cnt: sub.length, angry: sub.filter(c => getSentiment(c).key === 'Angry').length };
-  });
-  const langBreakdown = ['EN', 'ES'].map(lg => {
-    const sub = state.cases.filter(c => c.lang === lg);
-    return { lbl: lg === 'EN' ? 'English (EN)' : 'Español (ES)', cnt: sub.length, angry: sub.filter(c => getSentiment(c).key === 'Angry').length };
-  });
-
-  return (
-    <>
-      <DashCommandBar showGranularity={false} />
-
-      <div className="dash-kpi-5">
-        <div className="card kpi"><div className="lbl">Avg Closure CSAT</div><div className="val" style={{ color: 'var(--ok)' }}>{avgCsat}</div><div className="delta">{rated.length} live customer ratings</div></div>
-        <div className="card kpi"><div className="lbl">Satisfied <span>(4–5★)</span></div><div className="val">{satCount}</div><div className="delta">Positive closure feedback</div></div>
-        <div className="card kpi"><div className="lbl">Unsatisfactory <span>(≤2★)</span></div><div className="val" style={{ color: 'var(--bad)' }}>{unsatCount}</div><div className="delta">Flagged for CX review</div></div>
-        <div className="card kpi"><div className="lbl">v2 Reopened <span>(Rejected)</span></div><div className="val" style={{ color: 'var(--warn)' }}>{v2Cases.length}</div><div className="delta">Escalated to human specialist</div></div>
-        <div className="card kpi"><div className="lbl">Awaiting Customer</div><div className="val">{awaiting.length}</div><div className="delta">{state.timeoutDays}d policy timeout</div></div>
-      </div>
-
-      <div className="dash-perf-grid">
-        <div className="card">
-          <div className="card-h"><h3>Portfolio 3-Stage Sentiment</h3><span className="badge b-slate">{state.cases.length} Cases</span></div>
-          <div className="card-b">
-            <div className="sent-meter-list">
-              {sentAll.map(s => (
-                <div className="sent-meter-row" key={s.lbl}>
-                  <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{s.lbl}</span>
-                  <div className="sent-meter-track"><div className="sent-meter-fill" style={{ width: `${Math.round((s.cnt / totalAll) * 100)}%`, background: s.fill }} /></div>
-                  <span className="mono" style={{ textAlign: 'right' }}><b>{s.cnt}</b> ({Math.round((s.cnt / totalAll) * 100)}%)</span>
-                </div>
+              {pipelineStages.map(st => (
+                <span
+                  key={st.label}
+                  title={`${st.label}: ${st.cnt}`}
+                  style={{ flex: Math.max(0.25, st.cnt), background: st.col, display: 'block', borderRadius: 999 }}
+                />
               ))}
             </div>
-            <div className="csat-bars" style={{ marginTop: 14 }}>
-              {[5, 4, 3, 2, 1].map(star => {
-                const n = rated.filter(c => c.rating === star).length;
-                return <div className="csat-col" key={star}><b>{n}</b><span>{star}★</span></div>;
+
+            {exceptionCases.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  patchState({ qConsoleTab: 'todo', qBucket: 'all', qFilter: 'all' });
+                  go('queue');
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '8px 12px',
+                  border: '1px solid #FDE68A',
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#FFFBEB',
+                  color: '#92400E',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <span>
+                  <b className="mono">{exceptionCases.length}</b> exception case{exceptionCases.length === 1 ? '' : 's'} held for human review
+                </span>
+                <span style={{ fontWeight: 600 }}>Open queue →</span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section
+          className="lunar-card lunar-side"
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <h3 className="lunar-h2" style={{ margin: 0 }}>Queue health</h3>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>
+                Open exposure by priority bucket
+              </p>
+            </div>
+            <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: '#01143F', paddingTop: 2 }}>
+              {money(openExposure)}
+            </span>
+          </div>
+
+          <div
+            style={{
+              border: '1px solid #E2E6F0',
+              borderRadius: 'var(--radius-control, 9px)',
+              overflow: 'hidden',
+              background: '#FFFFFF',
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            {[
+              { key: 'red', label: 'Urgent', cnt: bCounts.red.length, amt: bAmt('red'), color: '#DC2626' },
+              { key: 'amber', label: 'Review', cnt: bCounts.amber.length, amt: bAmt('amber'), color: '#D97706' },
+              { key: 'green', label: 'Easy', cnt: bCounts.green.length, amt: bAmt('green'), color: '#059669' }
+            ].map((row, idx) => {
+              const share = openExposure > 0 ? Math.round((row.amt / openExposure) * 100) : 0;
+              return (
+                <button
+                  key={row.key}
+                  type="button"
+                  onClick={() => {
+                    patchState({ qBucket: row.key, qConsoleTab: 'todo' });
+                    go('queue');
+                  }}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    gap: 8,
+                    padding: '14px 16px',
+                    border: 0,
+                    borderBottom: idx < 2 ? '1px solid #EEF1F6' : '0',
+                    background: '#FFFFFF',
+                    textAlign: 'left',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600, color: '#0F172A' }}>
+                      <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: row.color }} />
+                      {row.label}
+                      <span className="mono" style={{ fontSize: 12, fontWeight: 500, color: '#64748B' }}>
+                        {row.cnt} {row.cnt === 1 ? 'case' : 'cases'}
+                      </span>
+                    </span>
+                    <span className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: '#01143F' }}>
+                      {money(row.amt)}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ flex: 1, height: 5, borderRadius: 999, background: '#EEF1F6', overflow: 'hidden' }}>
+                      <i style={{ display: 'block', height: '100%', width: `${share}%`, borderRadius: 999, background: row.color }} />
+                    </div>
+                    <span className="mono" style={{ width: 32, textAlign: 'right', fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>
+                      {share}%
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 12,
+              color: '#64748B'
+            }}
+          >
+            <span><b className="mono" style={{ color: '#01143F' }}>{openCount}</b> open disputes</span>
+            <span>Routing · Step 09</span>
+          </div>
+        </section>
+
+        {/* Row 3: Reimagined Requires Attention — crisp hairline list, zero orphan cards or pill soup */}
+        <section
+          className="lunar-card lunar-full"
+          id="queue"
+          style={{ padding: 0, overflow: 'hidden' }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+              flexWrap: 'wrap',
+              padding: '18px 22px',
+              borderBottom: '1px solid #EEF1F6'
+            }}
+          >
+            <div>
+              <h3 className="lunar-h2" style={{ margin: 0 }}>Requires attention</h3>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>
+                Prioritized disputes ready for human review (Step 11)
+              </p>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Filter attention queue"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                padding: 3,
+                borderRadius: 'var(--radius-control, 9px)',
+                background: '#EEF1F6',
+                border: '1px solid #E2E6F0'
+              }}
+            >
+              {[
+                ['urgent', 'Urgent', bCounts.red.length],
+                ['awaiting', 'Awaiting info', awaitingCases.length],
+                ['v2', 'Reopened', v2Count],
+                ['all', 'All priority', null]
+              ].map(([key, label, cnt]) => {
+                const active = radarTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => patchState({ dashRadarTab: key })}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '6px 11px',
+                      border: 0,
+                      borderRadius: 7,
+                      background: active ? '#FFFFFF' : 'transparent',
+                      color: active ? '#01143F' : '#5B677A',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      boxShadow: active ? '0 1px 3px rgba(1, 20, 63, 0.08)' : 'none'
+                    }}
+                  >
+                    <span>{label}</span>
+                    {cnt !== null && (
+                      <span className="mono" style={{ fontSize: 11, color: active ? '#475569' : '#64748B' }}>
+                        {cnt}
+                      </span>
+                    )}
+                  </button>
+                );
               })}
             </div>
           </div>
-        </div>
 
-        <div className="card">
-          <div className="card-h"><h3>Channel &amp; Language Experience</h3><span className="badge b-blue">EN / ES</span></div>
-          <div className="card-b">
-            <div className="pulse-rows">
-              {chanBreakdown.map(ch => (
-                <div className="pulse-row" key={ch.lbl} style={{ cursor: 'default' }}>
-                  <span><b>{ch.lbl}</b></span>
-                  <span className="mono"><b>{ch.cnt}</b> cases · <span style={{ color: 'var(--bad)' }}>{ch.angry} Angry</span></span>
-                </div>
-              ))}
-              {langBreakdown.map(lg => (
-                <div className="pulse-row" key={lg.lbl} style={{ cursor: 'default' }}>
-                  <span><b>{lg.lbl}</b></span>
-                  <span className="mono"><b>{lg.cnt}</b> cases · <span style={{ color: 'var(--bad)' }}>{lg.angry} Angry</span></span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+          <div>
+            {radarPool.length ? (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))'
+                }}
+              >
+                {radarPool.map((c, idx) => {
+                  const b = classifyBucket(c);
+                  const sent = getSentiment(c);
+                  const dotColor = b === 'red' ? '#DC2626' : b === 'green' ? '#059669' : '#D97706';
+                  const isSlaHot = c.slaMinsLeft <= 15 && c.status === 'open';
+                  const isPaused = c.status === 'awaiting_customer';
+                  const matchedRule = evalRule(c, state.l2Threshold, null, state);
+                  const queueLbl = effectiveQueue(c, state);
+                  const isLeftCol = idx % 2 === 0;
+                  const lastRowStart = radarPool.length % 2 === 0 ? radarPool.length - 2 : radarPool.length - 1;
+                  const isLastRow = idx >= lastRowStart;
 
-        <div className="card">
-          <div className="card-h"><h3>Awaiting Customer &amp; v2 Rejections</h3><span className="badge b-warn">{awaiting.length + v2Cases.length} Active</span></div>
-          <div className="card-b">
-            <div className="div-feed">
-              {[...v2Cases, ...awaiting, ...closedOrHandback].slice(0, 4).map(c => (
-                <div
-                  key={c.id}
-                  className={`div-item ${c.version > 1 ? 'bad' : ''}`}
-                  style={c.status === 'awaiting_customer' ? { borderLeftColor: 'var(--warn)' } : c.version === 1 ? { borderLeftColor: 'var(--ok)' } : undefined}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b className="mono">{c.id} · {c.rawId}</b>
-                    {c.version > 1
-                      ? <span className="badge b-warn">v2 Reopened</span>
-                      : c.status === 'awaiting_customer'
-                        ? <span className="badge b-warn">Missing Proof ({state.timeoutDays}d)</span>
-                        : <span className="badge b-ok">{c.status}</span>}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--ink-2)' }}>
-                    {c.rating ? `Rated ${c.rating}★ · ` : ''}
-                    {c.missingEvidence && c.missingEvidence.length ? `Needs: ${c.missingEvidence.join(', ')}` : (c.v2Summary || c.title)}
-                  </div>
-                  <div><button type="button" className="btn sm" onClick={() => go('workspace', c.id)}>Inspect Case →</button></div>
-                </div>
-              ))}
-            </div>
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => go('workspace', c.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        padding: '18px 22px',
+                        border: 0,
+                        borderRight: isLeftCol ? '1px solid #EEF1F6' : '0',
+                        borderBottom: isLastRow ? '0' : '1px solid #EEF1F6',
+                        background: '#FFFFFF',
+                        textAlign: 'left',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                          <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: dotColor, flex: 'none' }} />
+                          <b style={{ fontSize: 14, fontWeight: 600, color: '#01143F', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {c.title}
+                          </b>
+                        </div>
+                        <span style={{ display: 'block', marginTop: 4, marginLeft: 15, fontSize: 12, color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <span className="mono" style={{ color: '#475569' }}>{c.id}</span> · {c.channel} ({c.lang}) · <span className="mono">{matchedRule.id} → {queueLbl}</span>
+                        </span>
+                      </div>
+
+                      <div style={{ textAlign: 'right', flex: 'none' }}>
+                        <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: '#01143F' }}>
+                          {money(c.amount)}
+                        </div>
+                        <div
+                          className="mono"
+                          style={{
+                            marginTop: 3,
+                            fontSize: 11.5,
+                            fontWeight: isSlaHot ? 600 : 500,
+                            color: isSlaHot ? '#B91C1C' : isPaused ? '#92400E' : '#64748B',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {isPaused ? `Paused ${state.timeoutDays}d` : `${c.slaMinsLeft}m left`} · {sent.label}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p style={{ margin: 0, padding: '30px 22px', textAlign: 'center', fontSize: 13, color: '#64748B' }}>
+                No cases match this filter.
+              </p>
+            )}
           </div>
-        </div>
+        </section>
       </div>
-
-      <SentimentHeatmap c={sampleCase} />
-    </>
+    </div>
   );
-}
-
-export function Dashboard() {
-  const { state } = useNora();
-  if (state.dashMode === 'triage_ops') return <DashboardTriageOps />;
-  if (state.dashMode === 'ai_quality') return <DashboardAiQuality />;
-  if (state.dashMode === 'financial_risk') return <DashboardFinancialRisk />;
-  if (state.dashMode === 'customer_cx') return <DashboardCustomerCx />;
-  return <DashboardCommand />;
 }

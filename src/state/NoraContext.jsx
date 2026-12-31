@@ -1,122 +1,37 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { GUIDED_TOUR_STEPS, ROLE_SHORT } from '../data/config.js';
-import { INITIAL_CASES, INITIAL_RULESETS } from '../data/seedData.js';
+import { buildTenSampleDisputes } from '../data/sampleDisputes.js';
 import {
   classifyBucket,
   getRulesetById as getRulesetByIdPure,
   roleCanAct as roleCanActPure
 } from '../engine/rulesEngine.js';
+import {
+  getDefaultDashboard,
+  loadWorkspaceState,
+  saveWorkspaceState,
+  setDefaultDashboardPreference
+} from '../services/disputeService.js';
 
-const STORAGE_KEY = 'nora_prototype_crm_state_v1';
-const DEFAULT_DASH_KEY = 'northbridge_default_dashboard';
+export { getDefaultDashboard };
 
 const DASH_NAMES = {
-  command: 'Executive Command Center',
-  triage_ops: 'Triage & SLA Operations Floor',
-  ai_quality: 'Nora AI & Quality Scorecard',
-  financial_risk: 'Financial Exposure & Legal Risk',
-  customer_cx: 'Customer Experience & Closure Pulse'
+  command: 'Overview',
+  triage_ops: 'Operations Floor',
+  ai_quality: 'AI Quality',
+  financial_risk: 'Risk & Exposure',
+  customer_cx: 'Customer Pulse'
 };
-
-export function getDefaultDashboard() {
-  try {
-    const v = localStorage.getItem(DEFAULT_DASH_KEY);
-    return ['command', 'triage_ops', 'ai_quality', 'financial_risk', 'customer_cx'].includes(v) ? v : 'command';
-  } catch {
-    return 'command';
-  }
-}
-
-function createInitialState() {
-  const base = {
-    loggedIn: false,
-    tourActive: false,
-    tourStep: 0,
-    demoMenuOpen: false,
-    view: 'dashboard',
-    role: 'L1',
-    granularity: 'Day',
-    dashMode: 'command',
-    dashRadarTab: 'urgent',
-    qFilter: 'all',
-    qBucket: 'red',
-    qConsoleTab: 'todo',
-    qChan: 'all',
-    qLang: 'all',
-    search: '',
-    activeCaseId: 'DSP-2026-8402',
-    agentCaseId: 'DSP-2026-8402',
-    agentStep: 5,
-    agentSelected: 0,
-    agentPaused: true,
-    l2Threshold: 200,
-    platinumCap: 300,
-    timeoutDays: 15,
-    rulesets: JSON.parse(JSON.stringify(INITIAL_RULESETS)),
-    selectedRulesetId: 'RS-2026-001',
-    ruleViewMode: 'truth_table',
-    clockOffsetMins: 0,
-    cases: JSON.parse(JSON.stringify(INITIAL_CASES)),
-    handoffRating: 0,
-    simInput: {
-      rawId: 'CRM-9101',
-      cardType: 'Corporate',
-      channel: 'Email',
-      lang: 'EN',
-      amount: 38200,
-      crmCriticality: 'High',
-      verified: true,
-      isDispute: true,
-      msg: 'Our corporate operating account was debited twice for $38,200.00 for the same vendor settlement. Please reverse the duplicate entry.'
-    }
-  };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      if (saved && Array.isArray(saved.cases)) {
-        Object.assign(base, saved);
-        if (!Array.isArray(base.rulesets) || !base.rulesets.length) {
-          base.rulesets = JSON.parse(JSON.stringify(INITIAL_RULESETS));
-          base.selectedRulesetId = 'RS-2026-001';
-        }
-        base.loggedIn = false;
-      }
-    }
-    base.dashMode = getDefaultDashboard();
-  } catch {
-    // ignore storage errors
-  }
-  return base;
-}
 
 const NoraContext = createContext(null);
 
 export function NoraProvider({ children }) {
-  const [state, setState] = useState(createInitialState);
+  const [state, setState] = useState(loadWorkspaceState);
   const [toasts, setToasts] = useState([]);
   const [modal, setModal] = useState(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        role: state.role,
-        view: state.view,
-        granularity: state.granularity,
-        dashMode: state.dashMode,
-        activeCaseId: state.activeCaseId,
-        l2Threshold: state.l2Threshold,
-        platinumCap: state.platinumCap,
-        timeoutDays: state.timeoutDays,
-        rulesets: state.rulesets,
-        selectedRulesetId: state.selectedRulesetId,
-        ruleViewMode: state.ruleViewMode,
-        clockOffsetMins: state.clockOffsetMins,
-        cases: state.cases
-      }));
-    } catch {
-      // ignore storage errors
-    }
+    saveWorkspaceState(state);
   }, [state]);
 
   const toast = useCallback((msg) => {
@@ -132,12 +47,53 @@ export function NoraProvider({ children }) {
   }, []);
 
   const go = useCallback((view, caseId) => {
-    setState(prev => ({
-      ...prev,
-      view,
-      activeCaseId: caseId || prev.activeCaseId
-    }));
+    const normalized = view === 'simulator' ? 'intake' : view;
+    setState(prev => {
+      if (normalized === 'intake' && prev.role !== 'RULES') {
+        return { ...prev, view: 'dashboard' };
+      }
+      return {
+        ...prev,
+        view: normalized,
+        activeCaseId: caseId || prev.activeCaseId
+      };
+    });
   }, []);
+
+  const loadSampleDisputes = useCallback(() => {
+    setState(prev => {
+      if (prev.role !== 'RULES') return prev;
+      const batch = buildTenSampleDisputes(prev);
+      return {
+        ...prev,
+        cases: [...batch, ...prev.cases],
+        activeCaseId: batch[0]?.id || prev.activeCaseId,
+        agentCaseId: batch[0]?.id || prev.agentCaseId,
+        qBucket: 'all',
+        qConsoleTab: 'todo',
+        qFilter: 'all'
+      };
+    });
+    toast('Loaded 10 sample disputes into localStorage.');
+  }, [toast]);
+
+  const resetWorkspaceData = useCallback(() => {
+    setState(prev => {
+      if (prev.role !== 'RULES') return prev;
+      return {
+        ...prev,
+        cases: [],
+        activeCaseId: null,
+        agentCaseId: null,
+        qBucket: 'all',
+        qConsoleTab: 'todo',
+        qFilter: 'all',
+        search: '',
+        sidebarPipelineTab: null
+      };
+    });
+    toast('All dispute data cleared. Rulesets kept intact.');
+  }, [toast]);
 
   const loginAs = useCallback((role) => {
     const r = role || 'L1';
@@ -145,8 +101,7 @@ export function NoraProvider({ children }) {
       ...prev,
       role: r,
       loggedIn: true,
-      view: 'dashboard',
-      demoMenuOpen: false
+      view: 'dashboard'
     }));
     toast(`Signed in as ${ROLE_SHORT[r] || r}`);
   }, [toast]);
@@ -156,19 +111,14 @@ export function NoraProvider({ children }) {
     setState(prev => ({
       ...prev,
       loggedIn: false,
-      demoMenuOpen: false,
       tourActive: false
     }));
     toast('Signed out.');
   }, [toast]);
 
   const setDefaultDashboard = useCallback((mode) => {
-    try {
-      localStorage.setItem(DEFAULT_DASH_KEY, mode);
-    } catch {
-      // ignore
-    }
-    toast(`Default dashboard set to "${DASH_NAMES[mode] || mode}".`);
+    setDefaultDashboardPreference(mode);
+    toast(`Default view set to "${DASH_NAMES[mode] || mode}".`);
     setState(prev => ({ ...prev, dashMode: mode }));
   }, [toast]);
 
@@ -180,55 +130,6 @@ export function NoraProvider({ children }) {
       agentSelected: Number.isInteger(nodeIdx) ? nodeIdx : 0,
       agentPaused: true,
       view: 'agent'
-    }));
-  }, []);
-
-  const advanceClock = useCallback((mins) => {
-    setState(prev => ({
-      ...prev,
-      clockOffsetMins: prev.clockOffsetMins + mins,
-      cases: prev.cases.map(c => (
-        c.status === 'open' && c.slaMinsLeft > 0
-          ? { ...c, slaMinsLeft: Math.max(0, c.slaMinsLeft - mins) }
-          : c
-      ))
-    }));
-    toast(`Demo clock advanced +${mins} minutes.`);
-  }, [toast]);
-
-  const resetDemo = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-    setModal(null);
-    setState(prev => ({
-      ...prev,
-      cases: JSON.parse(JSON.stringify(INITIAL_CASES)),
-      activeCaseId: 'DSP-2026-8402',
-      qBucket: 'red',
-      qConsoleTab: 'todo',
-      dashRadarTab: 'urgent',
-      dashMode: getDefaultDashboard(),
-      tourActive: false,
-      tourStep: 0,
-      demoMenuOpen: false,
-      l2Threshold: 200,
-      platinumCap: 300,
-      timeoutDays: 15,
-      clockOffsetMins: 0,
-      rulesets: JSON.parse(JSON.stringify(INITIAL_RULESETS)),
-      selectedRulesetId: 'RS-2026-001',
-      ruleViewMode: 'truth_table'
-    }));
-    toast('Demo data reset to initial state.');
-  }, [toast]);
-
-  const toggleDemoMenu = useCallback((force) => {
-    setState(prev => ({
-      ...prev,
-      demoMenuOpen: typeof force === 'boolean' ? force : !prev.demoMenuOpen
     }));
   }, []);
 
@@ -556,6 +457,43 @@ export function NoraProvider({ children }) {
     if (forkedMsg) toast(forkedMsg);
   }, [state.role, toast]);
 
+  const updateCategoryRuleset = useCallback((catId, patch) => {
+    setState(prev => {
+      if (prev.role !== 'RULES') return prev;
+      const list = Array.isArray(prev.categoryRulesets) ? prev.categoryRulesets : [];
+      return {
+        ...prev,
+        categoryRulesets: list.map(cat => (cat.id === catId ? { ...cat, ...patch } : cat))
+      };
+    });
+  }, []);
+
+  const addCategoryRuleset = useCallback((input) => {
+    let createdId = null;
+    setState(prev => {
+      if (prev.role !== 'RULES') return prev;
+      const list = Array.isArray(prev.categoryRulesets) ? prev.categoryRulesets : [];
+      const slug = (input.category || 'CUSTOM').toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 10);
+      const id = `CAT-${slug}-${list.length + 1}`;
+      createdId = id;
+      const nextCat = {
+        id,
+        category: input.category.trim(),
+        tier: (input.tier || 'Custom').trim(),
+        l2Threshold: Math.max(0, Number(input.l2Threshold) || 200),
+        slaMins: Math.max(15, Number(input.slaMins) || 60),
+        evidenceDays: Math.max(1, Number(input.evidenceDays) || 15),
+        escalation: (input.escalation || 'Custom account/card routing policy').trim()
+      };
+      return {
+        ...prev,
+        categoryRulesets: [...list, nextCat],
+        selectedCategoryId: id
+      };
+    });
+    if (createdId) toast(`Added policy profile "${input.category.trim()}".`);
+  }, [toast]);
+
   const openRuleEditorModal = useCallback((rulesetId, ruleId) => {
     if (state.role !== 'RULES') {
       toast('Switch to David Chen (Rules Admin) to edit or add rules.');
@@ -656,9 +594,6 @@ export function NoraProvider({ children }) {
     logout,
     setDefaultDashboard,
     openAgentInspect,
-    advanceClock,
-    resetDemo,
-    toggleDemoMenu,
     startTour,
     nextTourStep,
     closeTour,
@@ -677,8 +612,12 @@ export function NoraProvider({ children }) {
     chooseAmbiguity,
     runIngestSequence,
     finishIngestOverlay,
+    loadSampleDisputes,
+    resetWorkspaceData,
     selectRuleset,
     updateDraftParam,
+    updateCategoryRuleset,
+    addCategoryRuleset,
     openRuleEditorModal,
     saveRuleInDraft,
     submitRulesetForApproval,

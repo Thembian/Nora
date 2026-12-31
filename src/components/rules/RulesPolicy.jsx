@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { GitBranch, Lock, Plus, Table } from 'lucide-react';
 import {
   buildRuleTrace,
   evalRule,
@@ -8,6 +9,13 @@ import {
 import { useNora } from '../../state/NoraContext.jsx';
 import { money } from '../../utils/format.js';
 
+const STATUS_META = {
+  approved_active: { label: 'Active', color: '#047857', dot: '#059669' },
+  pending_approval: { label: 'Pending L2', color: '#B45309', dot: '#D97706' },
+  draft: { label: 'Draft', color: '#022169', dot: '#2F4FA3' },
+  superseded: { label: 'Superseded', color: '#475569', dot: '#64748B' }
+};
+
 export function RulesPolicy() {
   const {
     state,
@@ -15,376 +23,1015 @@ export function RulesPolicy() {
     go,
     selectRuleset,
     updateDraftParam,
+    updateCategoryRuleset,
+    addCategoryRuleset,
     openRuleEditorModal,
-    submitRulesetForApproval,
-    approveRuleset
+    submitRulesetForApproval
   } = useNora();
 
+  const [addingProfile, setAddingProfile] = useState(false);
+  const [newProfile, setNewProfile] = useState({ category: '', tier: 'Retail', l2Threshold: 250, slaMins: 60, evidenceDays: 15, escalation: '' });
+
   const rulesets = Array.isArray(state.rulesets) ? state.rulesets : [];
+  const categoryRulesets = Array.isArray(state.categoryRulesets) ? state.categoryRulesets : [];
+  const selectedCategoryId = state.selectedCategoryId || 'default';
+  const selectedCat = selectedCategoryId !== 'default'
+    ? categoryRulesets.find(cat => cat.id === selectedCategoryId) || null
+    : null;
+
   const activeRs = getActiveRuleset(state);
   const rs = getRulesetById(state, state.selectedRulesetId) || activeRs;
+  const effThreshold = selectedCat ? selectedCat.l2Threshold : rs.l2Threshold;
+  const effTimeoutDays = selectedCat ? selectedCat.evidenceDays : rs.timeoutDays;
+
   const openCases = state.cases.filter(c => c.status === 'open');
-  const activeL2 = activeRs ? openCases.filter(c => evalRule(c, undefined, activeRs, state).queue === 'L2').length : 0;
-  const curL2 = rs ? openCases.filter(c => evalRule(c, undefined, rs, state).queue === 'L2').length : 0;
+  const scopedOpenCases = selectedCat ? openCases.filter(c => c.cardType === selectedCat.category) : openCases;
+  const activeL2 = activeRs ? scopedOpenCases.filter(c => evalRule(c, selectedCat ? effThreshold : undefined, activeRs, state).queue === 'L2').length : 0;
+  const curL2 = rs ? scopedOpenCases.filter(c => evalRule(c, selectedCat ? effThreshold : undefined, rs, state).queue === 'L2').length : 0;
   const diff = curL2 - activeL2;
-  const canEditRules = state.role === 'RULES';
-  const canApprove = state.role === 'L2';
+  const isAdmin = state.role === 'RULES';
   const isImmutable = rs.status === 'approved_active' || rs.status === 'superseded' || rs.status === 'pending_approval';
+  const canEditRows = isAdmin && rs.status !== 'superseded' && rs.status !== 'pending_approval';
   const mode = state.ruleViewMode || 'truth_table';
   const allFeedback = state.cases.flatMap(c => (c.feedback || []).map(f => ({ ...f, caseId: c.id, rawId: c.rawId })));
+  const stMeta = STATUS_META[rs.status] || STATUS_META.superseded;
 
-  const renderStatusBadge = st => {
-    if (st === 'approved_active') return <span className="badge b-ok">Approved · Active</span>;
-    if (st === 'pending_approval') return <span className="badge b-escalation">Pending L2 Approval</span>;
-    if (st === 'draft') return <span className="badge b-amber">Draft (Editable)</span>;
-    return <span className="badge b-slate">Superseded (Locked)</span>;
-  };
-
-  const traceCaseId = state.ruleTraceCaseId || state.cases.find(x => x.id === 'DSP-2026-8404')?.id || state.cases[0]?.id;
-  const traceCase = state.cases.find(x => x.id === traceCaseId) || state.cases[0];
-  const traceRows = traceCase ? buildRuleTrace(traceCase, undefined, rs, state) : [];
+  const scopedCasesForTrace = selectedCat
+    ? (state.cases.filter(x => x.cardType === selectedCat.category).length ? state.cases.filter(x => x.cardType === selectedCat.category) : state.cases)
+    : state.cases;
+  const traceCaseId = scopedCasesForTrace.some(x => x.id === state.ruleTraceCaseId)
+    ? state.ruleTraceCaseId
+    : (scopedCasesForTrace[0]?.id || '');
+  const traceCase = scopedCasesForTrace.find(x => x.id === traceCaseId) || scopedCasesForTrace[0];
+  const traceRows = traceCase ? buildRuleTrace(traceCase, selectedCat ? effThreshold : undefined, rs, state) : [];
   const traceById = Object.fromEntries(traceRows.map(t => [t.id, t]));
 
-  const svgLeftCurve = active => (
-    <svg className="stree-svg" viewBox="0 0 80 44" preserveAspectRatio="none">
-      <path d="M80 22 C45 22, 35 22, 0 22" fill="none" stroke={active ? '#072462' : '#CBD5E1'} strokeWidth={active ? 2.5 : 1.6} />
-      <polygon points="0,22 7,18 7,26" fill={active ? '#072462' : '#CBD5E1'} />
-    </svg>
-  );
-
-  const svgRightCurve = active => (
-    <svg className="stree-svg" viewBox="0 0 80 44" preserveAspectRatio="none">
-      <path d="M0 22 C35 22, 45 22, 80 22" fill="none" stroke={active ? '#f6a64c' : '#CBD5E1'} strokeWidth={active ? 2.5 : 1.6} />
-      <polygon points="80,22 73,18 73,26" fill={active ? '#f6a64c' : '#CBD5E1'} />
-    </svg>
-  );
+  const handleSaveNewProfile = () => {
+    if (!newProfile.category.trim()) return;
+    addCategoryRuleset(newProfile);
+    setNewProfile({ category: '', tier: 'Retail', l2Threshold: 250, slaMins: 60, evidenceDays: 15, escalation: '' });
+    setAddingProfile(false);
+  };
 
   return (
-    <>
-      {!canEditRules && rs.status !== 'pending_approval' && (
-        <div className="alert warn">
-          <div><b>Read-Only Policy View:</b> Only <b>David Chen (Rules Admin)</b> can fork or edit rulesets. Approved rulesets are immutable and can never be deleted.</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Clean Page Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <small style={{ display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#475569', marginBottom: 4 }}>
+            POLICY RULES · STEP 09
+          </small>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading, var(--font))', fontSize: 32, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.08, color: '#01143F' }}>
+            Rules &amp; policies<span style={{ color: '#FFAB4C' }}>.</span>
+          </h2>
+          <p style={{ margin: '6px 0 0', fontSize: 14, color: '#334155' }}>
+            First-match bank rules decide routing and SLAs. AI drafts only after rules run.
+          </p>
         </div>
-      )}
 
-      {rs.status === 'pending_approval' && (
-        <div className="alert escalation" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div><b>Awaiting Checker / Approver Sign-Off:</b> <b>{rs.id}</b> ({rs.changeSummary}) was submitted by <b>{rs.maker}</b>.</div>
-          {canApprove
-            ? <button type="button" className="btn pri sm" onClick={() => approveRuleset(rs.id)}>Approve &amp; Activate {rs.id} →</button>
-            : <span className="badge b-escalation">Switch to Priya Nair (L2) to Approve</span>}
-        </div>
-      )}
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-h" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <h3>Ruleset Registry &amp; Version Lineage</h3>
-            <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Approved rulesets are immutable (never deleted). Editing any rule forks a new Ruleset ID.</span>
-          </div>
-          {canEditRules && (
-            <button type="button" className="btn sm pri" onClick={() => openRuleEditorModal(rs.id, '')}>
-              + Fork New Draft Ruleset
-            </button>
-          )}
-        </div>
-        <div className="card-b" style={{ padding: '12px 16px' }}>
-          <div className="rs-list">
-            {rulesets.map(item => (
-              <button key={item.id} type="button" className={`rs-item ${item.id === rs.id ? 'on' : ''}`} onClick={() => selectRuleset(item.id)}>
-                <div className="rs-item-top">
-                  <b className="mono">{item.id}</b>
-                  {renderStatusBadge(item.status)}
-                </div>
-                <div className="rs-item-name">{item.name} ({item.version})</div>
-                <div className="rs-item-sub">{item.rules.length} rules · {item.parentId ? `Parent: ${item.parentId}` : 'Root'} · {item.goLiveAt}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-h" style={{ flexWrap: 'wrap', gap: 10 }}>
+        {isAdmin ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h3>Ruleset Metadata · <span className="mono">{rs.id}</span></h3>
-            {renderStatusBadge(rs.status)}
-            {isImmutable && <span className="badge b-slate">Immutable · Cannot Delete</span>}
-          </div>
-          {rs.status === 'draft' && canEditRules && (
-            <button type="button" className="btn pri sm" onClick={() => submitRulesetForApproval(rs.id)}>
-              Submit {rs.id} for L2 Approval →
+            {rs.status === 'draft' && (
+              <button
+                type="button"
+                onClick={() => submitRulesetForApproval(rs.id)}
+                style={{
+                  height: 38,
+                  padding: '0 14px',
+                  border: '1px solid #D8DEE9',
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: '#FFFFFF',
+                  color: '#01143F',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Submit {rs.id} for L2 approval →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => openRuleEditorModal(rs.id, '')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                height: 38,
+                padding: '0 14px',
+                border: 0,
+                borderRadius: 'var(--radius-control, 9px)',
+                background: '#01143F',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Fork new draft</span>
             </button>
-          )}
-        </div>
-        <div className="card-b">
-          <div className="rs-meta-grid">
-            <div className="rs-meta-cell"><span>Go-Live Date &amp; Time</span><b>{rs.goLiveAt}</b></div>
-            <div className="rs-meta-cell"><span>Scope of Applicability</span><b>{rs.scope}</b></div>
-            <div className="rs-meta-cell"><span>Expiry Date</span><b className="mono">{rs.expiryDate}</b></div>
-            <div className="rs-meta-cell"><span>Review Date</span><b className="mono">{rs.reviewDate}</b></div>
-            <div className="rs-meta-cell"><span>Owner(s)</span><b>{rs.owners}</b></div>
-            <div className="rs-meta-cell"><span>Maker / Checker / Approver</span><b>{rs.maker} / {rs.checker} / {rs.approver}</b></div>
-            <div className="rs-meta-cell"><span>ACLs</span><b>{rs.acls}</b></div>
-            <div className="rs-meta-cell"><span>Regulatory Mandate &amp; Lineage</span><b>{rs.regulatoryMandate} · {rs.parentId ? `Forked from ${rs.parentId}` : 'Initial'}</b></div>
-          </div>
-          <div style={{ marginTop: 10, padding: '8px 10px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 3, fontSize: 12, color: 'var(--ink-2)' }}>
-            <b>Change Summary:</b> {rs.changeSummary}
-          </div>
-        </div>
-      </div>
-
-      <div className="sim-box" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
-        <div className="card">
-          <div className="card-h"><h3>L2 Financial Threshold</h3><span className="badge b-navy mono">{money(rs.l2Threshold)}</span></div>
-          <div className="card-b">
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
-              Adjust L2 escalation threshold ({rs.status === 'draft' ? 'editing Draft' : 'auto-forks new Ruleset'}).
-            </p>
-            <input
-              type="range"
-              min={100}
-              max={600}
-              step={50}
-              value={rs.l2Threshold}
-              disabled={!canEditRules}
-              onChange={e => updateDraftParam(rs.id, 'l2Threshold', Number(e.target.value))}
-              style={{ width: '100%' }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <button type="button" className="btn sm" disabled={!canEditRules} onClick={() => updateDraftParam(rs.id, 'l2Threshold', 200)}>$200 Standard</button>
-              <button type="button" className="btn sm amb" disabled={!canEditRules} onClick={() => updateDraftParam(rs.id, 'l2Threshold', 500)}>$500 High-Value</button>
-            </div>
-            <div className="alert blue" style={{ marginTop: 10, marginBottom: 0 }}>
-              <div><b>Live Impact:</b> <b>{curL2}</b> open cases route to L2 ({diff === 0 ? 'matches active' : diff < 0 ? `${Math.abs(diff)} shifted to L1` : `+${diff} shifted to L2`}).</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Platinum Credit Cap (R5)</h3><span className="badge b-escalation mono">{money(rs.platinumCap)}</span></div>
-          <div className="card-b">
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
-              Product-specific auto-cap for <b>Platinum Credit</b> before L2 escalation.
-            </p>
-            <input
-              type="range"
-              min={150}
-              max={600}
-              step={50}
-              value={rs.platinumCap}
-              disabled={!canEditRules}
-              onChange={e => updateDraftParam(rs.id, 'platinumCap', Number(e.target.value))}
-              style={{ width: '100%' }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <button type="button" className="btn sm" disabled={!canEditRules} onClick={() => updateDraftParam(rs.id, 'platinumCap', 300)}>$300 Default</button>
-              <button type="button" className="btn sm amb" disabled={!canEditRules} onClick={() => updateDraftParam(rs.id, 'platinumCap', 500)}>$500 Premier</button>
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-h"><h3>Missing-Evidence Timeout</h3><span className="badge b-amber">{rs.timeoutDays} Days</span></div>
-          <div className="card-b">
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
-              Bank policy window for <i>Awaiting Customer</i> cases before timeout closure.
-            </p>
-            <div className="seg">
-              {[7, 15, 30].map(d => (
-                <button
-                  key={d}
-                  type="button"
-                  className={rs.timeoutDays === d ? 'on' : ''}
-                  disabled={!canEditRules}
-                  onClick={() => updateDraftParam(rs.id, 'timeoutDays', d)}
-                >
-                  {d} Days
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 18 }}>
-        <div className="card-h" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h3>Child Rules ({rs.rules.length}) · <span className="mono">{rs.id}</span></h3>
-            <div className="seg">
-              <button type="button" className={mode === 'truth_table' ? 'on' : ''} onClick={() => patchState({ ruleViewMode: 'truth_table' })}>Truth Table</button>
-              <button type="button" className={mode === 'decision_tree' ? 'on' : ''} onClick={() => patchState({ ruleViewMode: 'decision_tree' })}>Decision Tree</button>
-            </div>
-          </div>
-          {canEditRules && rs.status !== 'superseded' && rs.status !== 'pending_approval' ? (
-            <button type="button" className="btn sm pri" onClick={() => openRuleEditorModal(rs.id, '')}>
-              + Add New Rule{rs.status === 'draft' ? '' : ' (Forks New Ruleset)'}
-            </button>
-          ) : (
-            <span className="badge b-ok">Safety Locks Active</span>
-          )}
-        </div>
-
-        {mode === 'truth_table' ? (
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead>
-                <tr><th>Rule</th><th>Condition Field</th><th>Condition (Truth Table Input)</th><th>Match Value</th><th>Outcome</th><th>Guardrail Lock</th><th className="r">Action</th></tr>
-              </thead>
-              <tbody>
-                {rs.rules.map(r => {
-                  const dispVal = r.id === 'R4' ? money(rs.l2Threshold) : r.id === 'R5' ? `>= ${money(rs.platinumCap)}` : String(r.value);
-                  const dispCond = r.id === 'R4' ? `Amount >= ${money(rs.l2Threshold)}`
-                    : r.id === 'R5' ? `Platinum Credit & Amount >= ${money(rs.platinumCap)}`
-                      : r.id === 'R6' ? `Missing Evidence (${rs.timeoutDays}d Timeout)`
-                        : r.cond;
-                  return (
-                    <tr key={r.id}>
-                      <td className="mono"><b>{r.id}</b></td>
-                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>{r.field}</td>
-                      <td><b>{dispCond}</b></td>
-                      <td className="mono">{dispVal}</td>
-                      <td><span className={`badge ${r.out === 'L2' ? 'b-escalation' : 'b-blue'}`}>{r.out === 'L2' ? 'L2 Manager' : 'L1 Analyst'}</span></td>
-                      <td style={{ fontSize: 12, color: 'var(--muted)' }}>{r.lock}</td>
-                      <td className="r">
-                        {canEditRules && rs.status !== 'superseded' && rs.status !== 'pending_approval' ? (
-                          <button type="button" className="btn sm" onClick={() => openRuleEditorModal(rs.id, r.id)}>
-                            {rs.status === 'draft' ? 'Edit' : 'Clone & Edit'}
-                          </button>
-                        ) : (
-                          <span className="badge b-slate">Immutable</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </div>
         ) : (
-          <div className="stree-wrap">
-            <div className="stree-bar">
-              <div className="stree-legend">
-                <span className="badge b-blue">← Left: L1 Analyst</span>
-                <span className="badge b-navy">Center: Rule Spine</span>
-                <span className="badge b-escalation">Right: L2 Manager →</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <label htmlFor="treeTraceSel" style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--muted)' }}>Trace Case on Tree:</label>
-                <select
-                  id="treeTraceSel"
-                  value={traceCaseId}
-                  onChange={e => patchState({ ruleTraceCaseId: e.target.value })}
-                  style={{ padding: '5px 9px', border: '1px solid var(--border-strong)', borderRadius: 4, fontSize: 12, background: '#fff' }}
-                >
-                  {state.cases.map(x => (
-                    <option key={x.id} value={x.id}>{x.id} · {x.rawId} ({money(x.amount)})</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="stree-root-row">
-              <div className="stree-root">START · Incoming Dispute ({rs.id})</div>
-            </div>
-            <div className="stree-stem-center" />
-
-            {rs.rules.map((r, idx) => {
-              const isLast = idx === rs.rules.length - 1;
-              const tr = traceById[r.id] || { st: 'skip' };
-              const isMatch = tr.st === 'match';
-              const isPass = tr.st === 'pass';
-              const dispCond = r.id === 'R4' ? `Amount >= ${money(rs.l2Threshold)}`
-                : r.id === 'R5' ? `Platinum Credit & Amount >= ${money(rs.platinumCap)}`
-                  : r.id === 'R6' ? `Missing Evidence (${rs.timeoutDays}d Timeout)`
-                    : r.cond;
-
-              if (isLast) {
-                return (
-                  <div className="stree-row" key={r.id}>
-                    <div />
-                    <div className="stree-center">
-                      <div className={`stree-default ${isMatch ? 'match' : ''}`}>
-                        <span className="badge b-navy mono">{r.id}</span>
-                        <b>{r.name} (Default)</b>
-                        <span>→</span>
-                        <span className={`badge ${r.out === 'L2' ? 'b-escalation' : 'b-blue'}`}>{r.out === 'L2' ? 'L2 Manager' : 'L1 Analyst'}</span>
-                      </div>
-                    </div>
-                    <div />
-                  </div>
-                );
-              }
-
-              const goLeft = r.out === 'L1';
-              return (
-                <div className="stree-row" key={r.id}>
-                  {goLeft ? (
-                    <div className="stree-side left">
-                      <div className={`stree-leaf l1 ${isMatch ? 'match' : ''}`}>
-                        <b>Route to L1 Analyst</b>
-                        <span>{r.lock}</span>
-                      </div>
-                      <div className="stree-conn">{svgLeftCurve(isMatch)}<span className={`stree-yes ${isMatch ? 'on' : ''}`}>YES</span></div>
-                    </div>
-                  ) : <div />}
-
-                  <div className="stree-center">
-                    <div className={`stree-q ${isMatch ? 'match' : isPass ? 'pass' : ''}`}>
-                      <div className="stree-q-top">
-                        <span className="badge b-navy mono">{r.id}</span>
-                        <b>{r.name}?</b>
-                        {isMatch ? <span className="badge b-ok">MATCHED</span> : isPass ? <span className="badge b-slate">NO</span> : null}
-                      </div>
-                      <div className="stree-q-cond">{dispCond}</div>
-                    </div>
-                    <div className={`stree-no ${isPass ? 'active' : ''}`}>NO ↓</div>
-                  </div>
-
-                  {!goLeft ? (
-                    <div className="stree-side right">
-                      <div className="stree-conn">{svgRightCurve(isMatch)}<span className={`stree-yes ${isMatch ? 'on' : ''}`}>YES</span></div>
-                      <div className={`stree-leaf l2 ${isMatch ? 'match' : ''}`}>
-                        <b>Escalate to L2 Manager</b>
-                        <span>{r.lock}</span>
-                      </div>
-                    </div>
-                  ) : <div />}
-                </div>
-              );
-            })}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 'var(--radius-control, 9px)', border: '1px solid #E2E6F0', background: '#FFFFFF', fontSize: 12, fontWeight: 600, color: '#475569' }}>
+            <Lock size={12} aria-hidden="true" />
+            Read-only
           </div>
         )}
       </div>
 
-      <div className="card">
-        <div className="card-h">
-          <h3>Operator Feedback &amp; Model Calibration Log</h3>
-          <span className="badge b-slate mono">{allFeedback.length} entries</span>
+      {/* Unified Policy Scope + Thresholds Sheet */}
+      <section
+        style={{
+          borderRadius: 14,
+          background: '#FFFFFF',
+          border: '1px solid #E5E9F0',
+          overflow: 'hidden'
+        }}
+      >
+        {/* Top Scope Bar */}
+        <div
+          style={{
+            padding: '14px 20px',
+            borderBottom: '1px solid #CBD5E1',
+            background: '#EEF2F7',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <label htmlFor="policyScopeSel" style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
+              Applies to
+            </label>
+            <select
+              id="policyScopeSel"
+              value={selectedCat ? selectedCat.id : 'default'}
+              onChange={e => patchState({ selectedCategoryId: e.target.value })}
+              style={{
+                height: 36,
+                minWidth: 235,
+                padding: '0 12px',
+                border: '1px solid #CBD5E1',
+                borderRadius: 'var(--radius-control, 9px)',
+                background: '#FFFFFF',
+                color: '#01143F',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <option value="default">Default · All accounts &amp; cards</option>
+              {categoryRulesets.map(cat => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.category} ({cat.tier})
+                </option>
+              ))}
+            </select>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAddingProfile(v => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 36,
+                  padding: '0 12px',
+                  border: '1px solid #D8DEE9',
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: addingProfile ? '#EEF1F6' : '#FFFFFF',
+                  color: '#01143F',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <Plus size={13} aria-hidden="true" />
+                {addingProfile ? 'Cancel' : 'New profile'}
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {rulesets.map(item => {
+              const active = item.id === rs.id;
+              const meta = STATUS_META[item.status] || STATUS_META.superseded;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectRuleset(item.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    height: 32,
+                    padding: '0 10px',
+                    border: `1px solid ${active ? '#01143F' : '#E2E6F0'}`,
+                    borderRadius: 'var(--radius-control, 9px)',
+                    background: active ? '#01143F' : '#FFFFFF',
+                    color: active ? '#FFFFFF' : '#334155',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    fontVariantNumeric: 'tabular-nums'
+                  }}
+                >
+                  <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: active ? '#FFCB8F' : meta.dot }} />
+                  <span>{item.id}</span>
+                  <span style={{ fontSize: 11, fontWeight: 500, opacity: active ? 0.92 : 0.85 }}>{meta.label}</span>
+                </button>
+              );
+            })}
+            {isAdmin && isImmutable && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#64748B', marginLeft: 4 }}>
+                <Lock size={11} aria-hidden="true" />
+                Immutable
+              </span>
+            )}
+          </div>
         </div>
-        <div className="tbl-wrap">
-          <table className="tbl">
-            <thead>
-              <tr><th>Case ID</th><th>CRM reference</th><th>Stage / Step</th><th>Verdict</th><th>Operator Note</th><th>Actor</th><th className="r">Case</th></tr>
-            </thead>
-            <tbody>
-              {allFeedback.length ? allFeedback.slice().reverse().map((f, idx) => (
-                <tr key={`${f.caseId}-${idx}`}>
-                  <td className="mono"><b>{f.caseId}</b></td>
-                  <td>{f.rawId}</td>
-                  <td>{f.step}</td>
-                  <td><span className={`badge ${f.verdict === 'up' ? 'b-ok' : 'b-warn'}`}>{f.verdict === 'up' ? 'Verified' : 'Correction'}</span></td>
-                  <td>{f.reason}</td>
-                  <td>{f.actor}</td>
-                  <td className="r"><button type="button" className="btn sm" onClick={() => go('workspace', f.caseId)}>Open →</button></td>
-                </tr>
-              )) : (
-                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--muted)' }}>No operator feedback logged yet. Approve or flag stages in Case Workspace to populate calibration logs.</td></tr>
+
+        {/* Inline Admin New Profile Form */}
+        {isAdmin && addingProfile && (
+          <div
+            style={{
+              padding: '14px 20px',
+              borderBottom: '1px solid #EEF1F6',
+              background: '#FFFFFF',
+              display: 'grid',
+              gridTemplateColumns: '1.4fr 1fr 0.7fr 0.7fr 0.7fr auto',
+              gap: 10,
+              alignItems: 'end'
+            }}
+          >
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>Profile name</label>
+              <input
+                placeholder="e.g. Private Wealth Card"
+                value={newProfile.category}
+                onChange={e => setNewProfile(p => ({ ...p, category: e.target.value }))}
+                style={{ width: '100%', height: 34, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12.5 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>Tier</label>
+              <input
+                value={newProfile.tier}
+                onChange={e => setNewProfile(p => ({ ...p, tier: e.target.value }))}
+                style={{ width: '100%', height: 34, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12.5 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>L2 ($)</label>
+              <input
+                type="number"
+                value={newProfile.l2Threshold}
+                onChange={e => setNewProfile(p => ({ ...p, l2Threshold: Number(e.target.value) }))}
+                style={{ width: '100%', height: 34, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>SLA (m)</label>
+              <input
+                type="number"
+                value={newProfile.slaMins}
+                onChange={e => setNewProfile(p => ({ ...p, slaMins: Number(e.target.value) }))}
+                style={{ width: '100%', height: 34, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>Proof (d)</label>
+              <input
+                type="number"
+                value={newProfile.evidenceDays}
+                onChange={e => setNewProfile(p => ({ ...p, evidenceDays: Number(e.target.value) }))}
+                style={{ width: '100%', height: 34, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={!newProfile.category.trim()}
+              onClick={handleSaveNewProfile}
+              style={{
+                height: 34,
+                padding: '0 14px',
+                border: 0,
+                borderRadius: 'var(--radius-control, 9px)',
+                background: newProfile.category.trim() ? '#01143F' : '#94A3B8',
+                color: '#FFFFFF',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: newProfile.category.trim() ? 'pointer' : 'not-allowed',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              Add profile
+            </button>
+          </div>
+        )}
+
+        {/* Scoped Threshold Columns */}
+        {selectedCat ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            <div style={{ padding: '18px 20px', borderRight: '1px solid #EEF1F6', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>{selectedCat.category} L2 threshold</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{money(selectedCat.l2Threshold)}</b>
+              </div>
+              {isAdmin && (
+                <input
+                  type="range"
+                  min={100}
+                  max={1000}
+                  step={50}
+                  value={selectedCat.l2Threshold}
+                  onChange={e => updateCategoryRuleset(selectedCat.id, { l2Threshold: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: '#01143F' }}
+                />
               )}
-            </tbody>
-          </table>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
+                Overrides default R4 ({money(rs.l2Threshold)}) · {curL2} open L2
+              </div>
+            </div>
+
+            <div style={{ padding: '18px 20px', borderRight: '1px solid #EEF1F6', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>SLA target</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{selectedCat.slaMins} mins</b>
+              </div>
+              {isAdmin && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[30, 45, 60, 120].map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => updateCategoryRuleset(selectedCat.id, { slaMins: m })}
+                      style={{
+                        padding: '4px 9px',
+                        border: `1px solid ${selectedCat.slaMins === m ? '#01143F' : '#E2E6F0'}`,
+                        borderRadius: 'var(--radius-control, 9px)',
+                        background: selectedCat.slaMins === m ? '#F1F5F9' : '#FFFFFF',
+                        color: '#01143F',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {m}m
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: '#64748B' }}>Tier: {selectedCat.tier}</div>
+            </div>
+
+            <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>Evidence window</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{selectedCat.evidenceDays} days</b>
+              </div>
+              {isAdmin && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[7, 10, 15, 30].map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => updateCategoryRuleset(selectedCat.id, { evidenceDays: d })}
+                      style={{
+                        padding: '4px 9px',
+                        border: `1px solid ${selectedCat.evidenceDays === d ? '#01143F' : '#E2E6F0'}`,
+                        borderRadius: 'var(--radius-control, 9px)',
+                        background: selectedCat.evidenceDays === d ? '#F1F5F9' : '#FFFFFF',
+                        color: '#01143F',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: '#64748B' }}>{selectedCat.escalation}</div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            <div style={{ padding: '18px 20px', borderRight: '1px solid #EEF1F6', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>L2 escalation threshold</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{money(rs.l2Threshold)}</b>
+              </div>
+              {isAdmin && (
+                <>
+                  <input
+                    type="range"
+                    min={100}
+                    max={600}
+                    step={50}
+                    value={rs.l2Threshold}
+                    onChange={e => updateDraftParam(rs.id, 'l2Threshold', Number(e.target.value))}
+                    style={{ width: '100%', accentColor: '#01143F' }}
+                  />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {[200, 500].map(v => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => updateDraftParam(rs.id, 'l2Threshold', v)}
+                        style={{
+                          padding: '4px 9px',
+                          border: `1px solid ${rs.l2Threshold === v ? '#01143F' : '#E2E6F0'}`,
+                          borderRadius: 'var(--radius-control, 9px)',
+                          background: rs.l2Threshold === v ? '#F1F5F9' : '#FFFFFF',
+                          color: '#01143F',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ${v}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div style={{ fontSize: 12, color: '#64748B' }}>
+                {curL2} open L2{diff !== 0 ? ` (${diff > 0 ? '+' : ''}${diff} vs active)` : ''}
+              </div>
+            </div>
+
+            <div style={{ padding: '18px 20px', borderRight: '1px solid #EEF1F6', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>Platinum Credit cap (R5)</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{money(rs.platinumCap)}</b>
+              </div>
+              {isAdmin && (
+                <>
+                  <input
+                    type="range"
+                    min={150}
+                    max={600}
+                    step={50}
+                    value={rs.platinumCap}
+                    onChange={e => updateDraftParam(rs.id, 'platinumCap', Number(e.target.value))}
+                    style={{ width: '100%', accentColor: '#01143F' }}
+                  />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {[300, 500].map(v => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => updateDraftParam(rs.id, 'platinumCap', v)}
+                        style={{
+                          padding: '4px 9px',
+                          border: `1px solid ${rs.platinumCap === v ? '#01143F' : '#E2E6F0'}`,
+                          borderRadius: 'var(--radius-control, 9px)',
+                          background: rs.platinumCap === v ? '#F1F5F9' : '#FFFFFF',
+                          color: '#01143F',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ${v}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div style={{ fontSize: 12, color: '#64748B' }}>Applies to Platinum Credit cards</div>
+            </div>
+
+            <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: '#64748B' }}>Evidence timeout</span>
+                <b style={{ fontSize: 20, fontWeight: 700, color: '#01143F', fontVariantNumeric: 'tabular-nums' }}>{rs.timeoutDays} days</b>
+              </div>
+              {isAdmin && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gap: 4,
+                    padding: 3,
+                    borderRadius: 'var(--radius-control, 9px)',
+                    background: '#F1F5F9'
+                  }}
+                >
+                  {[7, 15, 30].map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => updateDraftParam(rs.id, 'timeoutDays', d)}
+                      style={{
+                        height: 30,
+                        border: 0,
+                        borderRadius: 'var(--radius-control, 9px)',
+                        background: rs.timeoutDays === d ? '#FFFFFF' : 'transparent',
+                        color: rs.timeoutDays === d ? '#01143F' : '#5B677A',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        boxShadow: rs.timeoutDays === d ? '0 1px 2px rgba(1, 20, 63, 0.08)' : 'none'
+                      }}
+                    >
+                      {d} days
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: '#64748B' }}>Window for missing customer proof</div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Routing Rules — Ordered First-Match Policy Ledger */}
+      <section
+        style={{
+          borderRadius: 14,
+          background: '#FFFFFF',
+          border: '1px solid #E2E6F0',
+          overflow: 'hidden'
+        }}
+      >
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#01143F', letterSpacing: '-0.01em' }}>
+              Routing rules
+              <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 500, color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                {rs.rules.length}
+              </span>
+            </h3>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#475569' }}>
+              Checked in order from 01 down. First matching rule decides the queue.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'inline-flex', padding: 3, gap: 2, borderRadius: 'var(--radius-control, 9px)', background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
+              <button
+                type="button"
+                onClick={() => patchState({ ruleViewMode: 'truth_table' })}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  height: 28, padding: '0 10px', border: 0,
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: mode === 'truth_table' ? '#FFFFFF' : 'transparent',
+                  boxShadow: mode === 'truth_table' ? '0 1px 2px rgba(1,20,63,0.06)' : 'none',
+                  color: mode === 'truth_table' ? '#01143F' : '#64748B',
+                  fontSize: 12, fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                <Table size={13} aria-hidden="true" />
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => patchState({ ruleViewMode: 'decision_tree' })}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  height: 28, padding: '0 10px', border: 0,
+                  borderRadius: 'var(--radius-control, 9px)',
+                  background: mode === 'decision_tree' ? '#FFFFFF' : 'transparent',
+                  boxShadow: mode === 'decision_tree' ? '0 1px 2px rgba(1,20,63,0.06)' : 'none',
+                  color: mode === 'decision_tree' ? '#01143F' : '#64748B',
+                  fontSize: 12, fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                <GitBranch size={13} aria-hidden="true" />
+                Tree
+              </button>
+            </div>
+
+            {canEditRows && (
+              <button
+                type="button"
+                onClick={() => openRuleEditorModal(rs.id, '')}
+                style={{
+                  height: 34, padding: '0 12px', border: '1px solid #D8DEE9',
+                  borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF',
+                  color: '#01143F', fontSize: 12.5, fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                + Add rule
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-    </>
+
+        {mode === 'truth_table' ? (
+          <div style={{ padding: '4px 20px' }}>
+            {rs.rules.map((r, idx) => {
+              const isLast = idx === rs.rules.length - 1;
+              const dispCond = r.id === 'R4' ? `Disputed amount ≥ ${money(effThreshold)}`
+                : r.id === 'R5' ? `Platinum Credit & amount ≥ ${money(rs.platinumCap)}`
+                  : r.id === 'R6' ? `Missing customer evidence (${effTimeoutDays}-day window)`
+                    : r.cond;
+              const isL2 = r.out === 'L2';
+              return (
+                <div
+                  key={r.id}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: canEditRows ? '44px minmax(0, 1.5fr) 150px minmax(0, 1fr) 104px' : '44px minmax(0, 1.5fr) 150px minmax(0, 1fr)',
+                    alignItems: 'center',
+                    gap: 16,
+                    padding: '15px 0',
+                    borderBottom: isLast ? 0 : '1px solid #EEF1F6',
+                    fontSize: 13
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 34,
+                      height: 26,
+                      borderRadius: 'var(--radius-control, 9px)',
+                      background: isLast ? '#F1F5F9' : '#F8FAFC',
+                      border: '1px solid #E2E8F0',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: '#334155',
+                      fontVariantNumeric: 'tabular-nums'
+                    }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </div>
+
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#01143F', lineHeight: 1.35 }}>
+                      <span style={{ fontWeight: 500, color: '#64748B', marginRight: 6 }}>
+                        {isLast ? 'Else' : 'If'}
+                      </span>
+                      {dispCond}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                      {r.id} · {r.name}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: isL2 ? '#92400E' : '#022169', whiteSpace: 'nowrap' }}>
+                    <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: isL2 ? '#D97706' : '#022169', flex: 'none' }} />
+                    {isL2 ? 'L2 Manager' : 'L1 Analyst'}
+                  </div>
+
+                  <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.4 }}>
+                    {r.lock}
+                  </div>
+
+                  {canEditRows && (
+                    <div style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => openRuleEditorModal(rs.id, r.id)}
+                        style={{
+                          height: 30, padding: '0 10px', border: '1px solid #D8DEE9',
+                          borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF',
+                          color: '#01143F', fontSize: 12, fontWeight: 600, cursor: 'pointer'
+                        }}
+                      >
+                        {rs.status === 'draft' ? 'Edit' : 'Clone & edit'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div style={{ padding: '20px 20px 26px', background: '#FAFBFD', overflowX: 'auto' }}>
+            {/* Top bar: legend + optional live trace */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #E9EEF5' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 12, color: '#475569', fontWeight: 500 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <i aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: '#022169' }} />
+                  Left branch · L1 Analyst
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <i aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: '#D97706' }} />
+                  Right branch · L2 Manager
+                </span>
+              </div>
+
+              {scopedCasesForTrace.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <label htmlFor="treeTraceSel" style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Trace case</label>
+                  <select
+                    id="treeTraceSel"
+                    value={traceCaseId}
+                    onChange={e => patchState({ ruleTraceCaseId: e.target.value })}
+                    style={{ height: 32, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12, background: '#FFFFFF', color: '#01143F', fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {scopedCasesForTrace.map(x => (
+                      <option key={x.id} value={x.id}>{x.id} · {x.rawId} ({money(x.amount)})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div style={{ minWidth: 820, maxWidth: 1040, margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+              {/* Start node */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 310px 1fr', alignItems: 'center' }}>
+                <div />
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '8px 14px',
+                      borderRadius: 'var(--radius-control, 9px)',
+                      background: '#01143F',
+                      color: '#FFFFFF',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      letterSpacing: '0.01em'
+                    }}
+                  >
+                    <span>Incoming dispute</span>
+                    <span style={{ color: '#9AACE0', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>{rs.id}</span>
+                  </div>
+                  <div style={{ width: 1.5, height: 22, background: '#CBD5E1' }} />
+                </div>
+                <div />
+              </div>
+
+              {/* Branching rule rows */}
+              {rs.rules.map((r, idx) => {
+                const isLast = idx === rs.rules.length - 1;
+                const tr = state.cases.length > 0 ? (traceById[r.id] || { st: 'skip' }) : null;
+                const isMatch = tr?.st === 'match';
+                const isPass = tr?.st === 'pass';
+                const isSkip = tr?.st === 'skip';
+                const isL2 = r.out === 'L2';
+                const goLeft = !isL2;
+                const dispCond = r.id === 'R4' ? `Amount ≥ ${money(effThreshold)}`
+                  : r.id === 'R5' ? `Platinum Credit & ≥ ${money(rs.platinumCap)}`
+                    : r.id === 'R6' ? `Missing evidence (${effTimeoutDays}d)`
+                      : r.cond;
+
+                const branchColor = isMatch ? (isL2 ? '#B45309' : '#022169') : '#94A3B8';
+                const spineColor = isPass ? '#334155' : '#94A3B8';
+
+                if (isLast) {
+                  return (
+                    <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '1fr 310px 1fr', alignItems: 'center', opacity: isSkip ? 0.78 : 1 }}>
+                      <div />
+                      <div
+                        style={{
+                          padding: '13px 16px',
+                          borderRadius: 12,
+                          background: isMatch ? '#FFFFFF' : '#F8FAFC',
+                          border: isMatch ? `1.5px solid ${isL2 ? '#D97706' : '#01143F'}` : '1px solid #CBD5E1',
+                          boxShadow: isMatch ? '0 6px 18px rgba(1,20,63,0.08)' : 'none',
+                          textAlign: 'center'
+                        }}
+                      >
+                        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', marginBottom: 4 }}>
+                          {String(idx + 1).padStart(2, '0')} · {r.id} · Else (Default)
+                        </div>
+                        <div style={{ fontSize: 13.5, fontWeight: 600, color: '#01143F', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                          <i aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: isL2 ? '#D97706' : '#022169' }} />
+                          Route to {isL2 ? 'L2 Manager' : 'L1 Analyst'}
+                        </div>
+                        {isMatch && (
+                          <div style={{ fontSize: 11.5, fontWeight: 600, color: '#047857', marginTop: 4 }}>Matched default</div>
+                        )}
+                      </div>
+                      <div />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '1fr 310px 1fr', alignItems: 'start', opacity: isSkip ? 0.78 : 1 }}>
+                    {/* Left branch (L1) */}
+                    <div style={{ display: 'flex', alignItems: 'center', marginTop: 12 }}>
+                      {goLeft ? (
+                        <>
+                          <div
+                            style={{
+                              flex: 1,
+                              padding: '11px 14px',
+                              borderRadius: 12,
+                              background: isMatch ? '#FFFFFF' : '#F8FAFC',
+                              border: isMatch ? '1.5px solid #022169' : '1px solid #CBD5E1',
+                              boxShadow: isMatch ? '0 6px 18px rgba(2,33,105,0.09)' : 'none',
+                              minWidth: 0
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#022169' }}>
+                              <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: '#022169', flex: 'none' }} />
+                              <span>L1 Analyst</span>
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3, lineHeight: 1.35 }}>
+                              {r.lock}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', width: 52, flex: 'none', position: 'relative' }}>
+                            <div style={{ width: '100%', height: isMatch ? 2 : 1.5, background: branchColor }} />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: -16,
+                                left: '50%',
+                                transform: 'translateX(-50%)',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                letterSpacing: '0.05em',
+                                color: isMatch ? '#022169' : '#334155'
+                              }}
+                            >
+                              YES
+                            </span>
+                          </div>
+                        </>
+                      ) : null}
+                    </div>
+
+                    {/* Center decision node + vertical NO spine */}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <div
+                        style={{
+                          width: '100%',
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          background: '#FFFFFF',
+                          border: isMatch ? `1.5px solid ${isL2 ? '#B45309' : '#01143F'}` : isPass ? '1px solid #475569' : '1px solid #CBD5E1',
+                          boxShadow: isMatch ? '0 8px 20px rgba(1,20,63,0.08)' : '0 1px 2px rgba(1,20,63,0.03)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                            {String(idx + 1).padStart(2, '0')} · {r.id}
+                          </span>
+                          {tr && (
+                            <span style={{ fontSize: 11, fontWeight: 600, color: isMatch ? '#047857' : isPass ? '#64748B' : '#94A3B8' }}>
+                              {isMatch ? 'Matched' : isPass ? 'No' : 'Skipped'}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 13.5, fontWeight: 600, color: '#01143F', lineHeight: 1.3 }}>
+                          {r.name}?
+                        </div>
+                        <div style={{ fontSize: 12, color: '#64748B', marginTop: 3, lineHeight: 1.35 }}>
+                          {dispCond}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                        <div style={{ width: isPass ? 2 : 1.5, height: 10, background: spineColor }} />
+                        <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.06em', color: isPass ? '#0F172A' : '#475569', lineHeight: 1.2 }}>
+                          NO
+                        </span>
+                        <div style={{ width: isPass ? 2 : 1.5, height: 12, background: spineColor }} />
+                      </div>
+                    </div>
+
+                    {/* Right branch (L2) */}
+                    <div style={{ display: 'flex', alignItems: 'center', marginTop: 12 }}>
+                      {!goLeft ? (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'center', width: 52, flex: 'none', position: 'relative' }}>
+                            <div style={{ width: '100%', height: isMatch ? 2 : 1.5, background: branchColor }} />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: -16,
+                                left: '50%',
+                                transform: 'translateX(-50%)',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                letterSpacing: '0.05em',
+                                color: isMatch ? '#92400E' : '#334155'
+                              }}
+                            >
+                              YES
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              flex: 1,
+                              padding: '11px 14px',
+                              borderRadius: 12,
+                              background: isMatch ? '#FFFFFF' : '#F8FAFC',
+                              border: isMatch ? '1.5px solid #B45309' : '1px solid #CBD5E1',
+                              boxShadow: isMatch ? '0 6px 18px rgba(217,119,6,0.12)' : 'none',
+                              minWidth: 0
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#92400E' }}>
+                              <i aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: '#D97706', flex: 'none' }} />
+                              <span>L2 Manager</span>
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 3, lineHeight: 1.35 }}>
+                              {r.lock}
+                            </div>
+                          </div>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Admin-only bottom static table removed — managed via top Account / card profile selector */}
+
+      {/* Collapsible Governance Metadata & Lineage */}
+      <details
+        style={{
+          borderRadius: 14,
+          background: '#FFFFFF',
+          border: '1px solid #E2E6F0',
+          overflow: 'hidden'
+        }}
+      >
+        <summary style={{ padding: '13px 20px', fontSize: 13.5, fontWeight: 600, color: '#01143F', cursor: 'pointer' }}>
+          Ruleset metadata &amp; audit lineage ({rs.id})
+        </summary>
+        <div style={{ padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1px solid #EEF1F6' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12, paddingTop: 14 }}>
+            {[
+              ['Go-live', rs.goLiveAt],
+              ['Scope', rs.scope],
+              ['Expiry', rs.expiryDate],
+              ['Review date', rs.reviewDate],
+              ['Owner(s)', rs.owners],
+              ['Maker / Checker / Approver', `${rs.maker} / ${rs.checker} / ${rs.approver}`],
+              ['ACLs', rs.acls],
+              ['Mandate & lineage', `${rs.regulatoryMandate} · ${rs.parentId ? `From ${rs.parentId}` : 'Root'}`]
+            ].map(([k, v]) => (
+              <div key={k}>
+                <span style={{ display: 'block', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748B', marginBottom: 3 }}>{k}</span>
+                <b style={{ fontSize: 12.5, fontWeight: 600, color: '#0F172A' }}>{v}</b>
+              </div>
+            ))}
+          </div>
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-control, 9px)', background: '#F8FAFD', border: '1px solid #EEF1F6', fontSize: 12.5, color: '#334155' }}>
+            <b>Change summary:</b> {rs.changeSummary}
+          </div>
+        </div>
+      </details>
+
+      {/* Operator Feedback Log */}
+      {allFeedback.length > 0 && (
+        <section style={{ borderRadius: 14, background: '#FFFFFF', border: '1px solid #E2E6F0', overflow: 'hidden' }}>
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b style={{ fontSize: 15, fontWeight: 600, color: '#01143F' }}>Operator feedback log</b>
+            <span className="mono" style={{ fontSize: 12, color: '#64748B' }}>{allFeedback.length} entries</span>
+          </div>
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+              <thead>
+                <tr style={{ background: '#FAFBFE', borderBottom: '1px solid #EEF1F6', fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 18px' }}>Case</th>
+                  <th style={{ padding: '10px 12px' }}>Stage</th>
+                  <th style={{ padding: '10px 12px' }}>Verdict</th>
+                  <th style={{ padding: '10px 12px' }}>Note</th>
+                  <th style={{ padding: '10px 12px' }}>Actor</th>
+                  <th style={{ padding: '10px 18px', textAlign: 'right' }}>Open</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allFeedback.slice().reverse().map((f, idx) => (
+                  <tr key={`${f.caseId}-${idx}`} style={{ borderBottom: idx < allFeedback.length - 1 ? '1px solid #EEF1F6' : 0, fontSize: 13 }}>
+                    <td className="mono" style={{ padding: '12px 18px', fontWeight: 600, color: '#01143F' }}>{f.caseId}</td>
+                    <td style={{ padding: '12px', color: '#475569' }}>{f.step}</td>
+                    <td style={{ padding: '12px', fontWeight: 600, color: f.verdict === 'up' ? '#047857' : '#B45309' }}>
+                      {f.verdict === 'up' ? 'Verified' : 'Correction'}
+                    </td>
+                    <td style={{ padding: '12px', color: '#334155' }}>{f.reason}</td>
+                    <td style={{ padding: '12px', color: '#475569' }}>{f.actor}</td>
+                    <td style={{ padding: '12px 18px', textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => go('workspace', f.caseId)}
+                        style={{ height: 30, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF', color: '#01143F', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Open →
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

@@ -1,18 +1,28 @@
 :root{
-  --navy:#072462;--navy-900:#04163d;--amber:#f6a64c;--amber-bg:#fff8eb;--amber-bd:#F3D9A4;
-  --bg:#f4f5f7;--surface:#FFFFFF;--surface-2:#EEF1F5;--border:#DCE1E8;--border-strong:#C2C9D6;
-  --ink:#04163d;--ink-2:#334155;--muted:#5B677A;
+  --navy:var(--navy-700,#022169);--navy-900:#01143F;--amber:var(--orange-500,#FFAB4C);--amber-bg:#fff8eb;--amber-bd:#F3D9A4;
+  --bg:var(--color-bg,#F7F8FB);--surface:#FFFFFF;--surface-2:#EEF1F6;--border:#E2E6F0;--border-strong:#C5CCE0;
+  --ink:var(--color-text,#0B132B);--ink-2:#334155;--muted:#5B677A;
   --ok:#047857;--ok-bg:#ECFDF5;--ok-bd:#A7F3D0;
   --warn:#B45309;--warn-bg:#FFFBEB;--warn-bd:#FDE68A;
   --bad:#B91C1C;--bad-bg:#FEF2F2;--bad-bd:#FECACA;
-  --escalation:#8a5100;--escalation-bg:#fff8eb;--escalation-bd:#f6a64c;
-  --blue:#072462;--blue-bg:#EFF4FF;--blue-bd:#C7D6F5;
-  --font:'IBM Plex Sans',system-ui,-apple-system,sans-serif;
-  --serif:'Newsreader',Georgia,serif;
-  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-  --shadow-sm:none;
-  --shadow-md:0 12px 28px rgba(11,19,36,.12);
-  --radius:4px;
+  --escalation:#8a5100;--escalation-bg:#fff8eb;--escalation-bd:#FFAB4C;
+  --blue:#022169;--blue-bg:#EFF4FF;--blue-bd:#C7D6F5;
+  --font:var(--font-body,'Inter',system-ui,-apple-system,sans-serif);
+  --serif:var(--font-heading,'Jost',system-ui,sans-serif);
+  --mono:var(--font-body,'Inter',system-ui,-apple-system,sans-serif);
+  --shadow-sm:0 2px 10px rgba(1,20,63,.04);
+  --shadow-md:0 12px 32px rgba(1,20,63,.10);
+  --radius:14px;
+  --radius-control:9px; /* matches sidebar active item (.rail-sub-btn) */
+  /* Semantic typescale (8 steps, no half-px drift) */
+  --text-xs:11px;      /* eyebrows, table headers, count pills, kbd */
+  --text-sm:12px;      /* metadata, sublines, chips, captions */
+  --text-ui:13px;      /* controls, nav rows, table cells, buttons */
+  --text-body:14px;    /* primary prose, row titles, card subheads */
+  --text-title:15px;   /* sidebar header, compact headings */
+  --text-section:17px; /* card & section headings */
+  --text-page:32px;    /* page titles & metric KPI figures */
+  --text-hero:44px;    /* hero exposure figure */
 }
 *{box-sizing:border-box}
 html{min-width:1100px}

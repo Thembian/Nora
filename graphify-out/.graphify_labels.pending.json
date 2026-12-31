@@ -1,8 +1,11 @@
 {
-  "0": "Dashboard.jsx",
+  "0": "rulesEngine.js",
+  "1": "NoraContext.jsx",
+  "2": "CaseWorkspace.jsx",
+  "3": "App.jsx",
+  "4": "useExposureHero.js",
+  "5": "AppShell.jsx",
+  "6": "Sidebar.jsx",
   "13": "useNora",
-  "14": "Dashboard.jsx",
-  "15": "package.json",
-  "16": "LoginView.jsx",
-  "17": "NoraContext.jsx"
+  "15": "package.json"
 }
