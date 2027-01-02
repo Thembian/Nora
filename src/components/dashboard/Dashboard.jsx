@@ -1,4 +1,5 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Download, Loader2, ShieldCheck } from 'lucide-react';
 import {
   classifyBucket,
   effectiveQueue,
@@ -10,13 +11,52 @@ import { money } from '../../utils/format.js';
 import { useExposureHero } from './useExposureHero.js';
 
 export function Dashboard() {
-  const { state, patchState, go } = useNora();
+  const { state, patchState, go, importSampleDisputes } = useNora();
   const heroCanvasRef = useRef(null);
   useExposureHero(heroCanvasRef);
 
+  const [syncStage, setSyncStage] = useState(0); // 0=idle, 1=connect, 2=fetch, 3=sort
+  const [syncCount, setSyncCount] = useState(0);
+  const syncTimersRef = useRef([]);
+
+  useEffect(() => () => {
+    syncTimersRef.current.forEach(clearTimeout);
+    syncTimersRef.current = [];
+  }, []);
+
+  const syncTarget = state.role === 'L2' ? 5 : 10;
+
+  const handleImportClick = () => {
+    if (syncStage !== 0) return;
+    const mode = state.role === 'L2' ? 'l2_rules' : 'l1_all';
+    const target = mode === 'l2_rules' ? 5 : 10;
+    syncTimersRef.current.forEach(clearTimeout);
+    syncTimersRef.current = [];
+
+    setSyncStage(1);
+    setSyncCount(0);
+
+    const schedule = (fn, ms) => {
+      syncTimersRef.current.push(setTimeout(fn, ms));
+    };
+
+    schedule(() => setSyncStage(2), 650);
+    for (let i = 1; i <= target; i++) {
+      schedule(() => setSyncCount(i), 650 + Math.round((i / target) * 780));
+    }
+    schedule(() => setSyncStage(3), 1520);
+    schedule(() => {
+      importSampleDisputes(mode);
+      setSyncStage(0);
+      setSyncCount(0);
+    }, 2200);
+  };
+
   const cases = state.role === 'L2'
     ? state.cases.filter(c => effectiveQueue(c, state) === 'L2')
-    : state.cases;
+    : state.role === 'L1'
+      ? state.cases.filter(c => !(c.directL2 || (c.manualQueue === 'L2' && !c.l1Reviewed)))
+      : state.cases;
   const openCases = cases.filter(c => c.status === 'open' || c.status === 'awaiting_customer');
   const openCount = openCases.length;
   const openExposure = openCases.reduce((s, c) => s + c.amount, 0);
@@ -100,10 +140,31 @@ export function Dashboard() {
           </p>
         </div>
 
-        <div className="lunar-intro-actions">
+        <div className="lunar-intro-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {(state.role === 'L1' || state.role === 'L2') && (
+            <button
+              type="button"
+              className="btn pri"
+              disabled={syncStage !== 0}
+              onClick={handleImportClick}
+              title={
+                state.role === 'L2'
+                  ? 'Import sample disputes assigned directly to L2 by routing rules'
+                  : 'Import 10 sample disputes into your queue'
+              }
+            >
+              {syncStage !== 0 ? (
+                <Loader2 size={14} strokeWidth={2} className="nora-sync-spin" aria-hidden="true" />
+              ) : (
+                <Download size={14} strokeWidth={2} aria-hidden="true" />
+              )}
+              <span>{syncStage !== 0 ? 'Syncing…' : 'Import disputes'}</span>
+            </button>
+          )}
+
           <button
             type="button"
-            className="lunar-amber-btn"
+            className="btn amb"
             onClick={() => {
               patchState({ qBucket: 'red', qConsoleTab: 'todo', qFilter: 'all' });
               go('queue');
@@ -115,6 +176,96 @@ export function Dashboard() {
       </div>
 
       <div className="lunar-grid">
+        {syncStage !== 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1200,
+              display: 'grid',
+              placeItems: 'center',
+              padding: 20,
+              background: 'rgba(1, 14, 42, 0.48)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)'
+            }}
+          >
+            <div
+              className="nora-sync-card"
+              style={{
+                width: '100%',
+                maxWidth: 420,
+                borderRadius: 16,
+                background: '#FFFFFF',
+                border: '1px solid #C5CFE0',
+                boxShadow: '0 24px 60px rgba(1, 20, 63, 0.30)',
+                overflow: 'hidden'
+              }}
+            >
+              <div style={{ padding: '16px 20px', background: '#01143F', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <ShieldCheck size={18} color="#FFAB4C" aria-hidden="true" />
+                  <b style={{ color: '#FFFFFF', fontSize: 15, fontWeight: 600 }}>CRM Secure Sync</b>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#C7D6F5', background: 'rgba(255,255,255,0.1)', padding: '3px 8px', borderRadius: 999 }}>
+                  Read-only · Sample data
+                </span>
+              </div>
+
+              <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: '#01143F' }}>
+                    {syncStage === 1
+                      ? 'Connecting to Northbridge CRM…'
+                      : syncStage === 2
+                        ? 'Pulling dispute references…'
+                        : 'Preparing queue & sorting priority…'}
+                  </span>
+                  <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#022169' }}>
+                    {syncStage === 1 ? '0' : syncCount} / {syncTarget}
+                  </span>
+                </div>
+
+                <div style={{ height: 6, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${syncStage === 1 ? 18 : syncStage === 2 ? Math.max(24, Math.round((syncCount / syncTarget) * 85)) : 100}%`,
+                      height: '100%',
+                      borderRadius: 999,
+                      background: syncStage === 3 ? '#059669' : '#FFAB4C',
+                      transition: 'width 180ms ease, background 180ms ease'
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+                  {[
+                    [1, 'Authenticated read-only CRM handshake'],
+                    [2, `Fetched ${syncStage >= 2 ? `${syncCount} of ${syncTarget}` : syncTarget} ${state.role === 'L2' ? 'L2-assigned' : 'pending'} disputes`],
+                    [3, 'Applied routing rules & sorted Red first']
+                  ].map(([stepNum, label]) => {
+                    const done = syncStage > stepNum || (syncStage === 3 && stepNum === 3);
+                    const active = syncStage === stepNum && !done;
+                    return (
+                      <div key={stepNum} style={{ display: 'flex', alignItems: 'center', gap: 8, color: done ? '#047857' : active ? '#01143F' : '#94A3B8', fontWeight: active || done ? 600 : 400 }}>
+                        {done ? (
+                          <CheckCircle2 size={14} color="#059669" aria-hidden="true" />
+                        ) : active ? (
+                          <Loader2 size={14} className="nora-sync-spin" color="#022169" aria-hidden="true" />
+                        ) : (
+                          <span style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #CBD5E1', display: 'inline-block' }} aria-hidden="true" />
+                        )}
+                        <span>{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         {/* Row 1: 4 Live KPIs */}
         <section className="lunar-card lunar-hero">
           <svg

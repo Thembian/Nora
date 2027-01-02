@@ -11,12 +11,14 @@ import signInBg from '../../assets/sign-in-background.png';
 import samAvatar from '../../assets/avatars/sam.jpg';
 import priyaAvatar from '../../assets/avatars/priya.jpg';
 import davidAvatar from '../../assets/avatars/david.jpg';
+import claireAvatar from '../../assets/avatars/claire.jpg';
 import { BackButton } from '../shared/BackButton.jsx';
 
 const ROLE_AVATAR_MAP = {
   L1: samAvatar,
   L2: priyaAvatar,
-  RULES: davidAvatar
+  RULES: davidAvatar,
+  BUYER: claireAvatar
 };
 
 const DEMO_RESET_CODE = '482916';
@@ -28,7 +30,23 @@ const RECOVERY_META = {
 };
 
 export function LoginView() {
-  const { loginAs } = useNora();
+  const { loginAs, resetWorkspaceData } = useNora();
+  const logoClicksRef = useRef({ count: 0, timer: null });
+  const [dataResetMsg, setDataResetMsg] = useState(false);
+
+  const handleLogoTripleClick = () => {
+    const tracker = logoClicksRef.current;
+    if (tracker.timer) clearTimeout(tracker.timer);
+    tracker.count += 1;
+    if (tracker.count >= 3) {
+      tracker.count = 0;
+      resetWorkspaceData();
+      setDataResetMsg(true);
+      setTimeout(() => setDataResetMsg(false), 3000);
+      return;
+    }
+    tracker.timer = setTimeout(() => { tracker.count = 0; }, 1200);
+  };
   const canvasRef = useRef(null);
   const dialogRef = useRef(null);
   const submitBtnRef = useRef(null);
@@ -107,11 +125,25 @@ export function LoginView() {
         <div className="login-frame">
           <section className="login-panel" aria-label="Staff access">
             <header className="login-brand-row">
-              <img className="login-brand-logo" src={noraHorizontalLight} alt="nora." />
+              <img
+                className="login-brand-logo"
+                src={noraHorizontalLight}
+                alt="nora."
+                onClick={handleLogoTripleClick}
+                style={{ cursor: 'pointer' }}
+              />
               <span className="login-brand-product" style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                 <span aria-hidden="true" style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.22)' }} />
                 <PartnerLogo height={28} variant="dark" />
               </span>
+              {dataResetMsg && (
+                <span
+                  role="status"
+                  style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 600, color: '#6EE7B7' }}
+                >
+                  Data reset
+                </span>
+              )}
             </header>
 
             <div className="login-content" data-view={recoveryOpen ? 'recovery' : 'sign-in'}>

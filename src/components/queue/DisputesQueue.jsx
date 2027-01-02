@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Download, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import {
   classifyBucket,
   effectiveQueue,
@@ -14,7 +14,7 @@ import { money } from '../../utils/format.js';
 const cleanDash = str => String(str || '').replace(/â€”/g, '—');
 
 export function DisputesQueue() {
-  const { state, patchState, go, toast, runIngestSequence, importSampleDisputes } = useNora();
+  const { state, patchState, go, toast, runIngestSequence } = useNora();
   const q = state.search.trim().toLowerCase();
 
   const isDoneStatus = c =>
@@ -27,7 +27,9 @@ export function DisputesQueue() {
 
   const visibleCases = state.role === 'L2'
     ? state.cases.filter(c => effectiveQueue(c, state) === 'L2')
-    : state.cases;
+    : state.role === 'L1'
+      ? state.cases.filter(c => !(c.directL2 || (c.manualQueue === 'L2' && !c.l1Reviewed)))
+      : state.cases;
   const todoCases = visibleCases.filter(c => !isDoneStatus(c));
   const doneCases = visibleCases.filter(c => isDoneStatus(c));
   const pool = state.qConsoleTab === 'done' ? doneCases : todoCases;
@@ -134,40 +136,6 @@ export function DisputesQueue() {
               Completed <span>{doneCases.length}</span>
             </button>
           </div>
-
-          {state.role === 'L1' && (
-            <button
-              type="button"
-              className="q-ingest-btn"
-              onClick={() => importSampleDisputes('l1_all')}
-            >
-              <Download size={14} strokeWidth={2} aria-hidden="true" />
-              <span>Import disputes</span>
-            </button>
-          )}
-
-          {state.role === 'L2' && (
-            <>
-              <button
-                type="button"
-                className="q-ingest-btn"
-                onClick={() => importSampleDisputes('l2_rules')}
-                title="Import sample disputes assigned directly to L2 by routing rules"
-              >
-                <Download size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Import L2 (Rules)</span>
-              </button>
-              <button
-                type="button"
-                className="q-ingest-btn amb"
-                onClick={() => importSampleDisputes('l2_from_l1')}
-                title="Import sample disputes escalated to L2 by L1 analysts"
-              >
-                <Download size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Import L1 → L2</span>
-              </button>
-            </>
-          )}
 
           {state.role === 'RULES' && (
             <button
@@ -470,9 +438,6 @@ export function DisputesQueue() {
                 <tr>
                   <td colSpan={8} className="q-empty">
                     Queue is empty.
-                    <button type="button" className="q-empty-btn" onClick={() => go('intake')}>
-                      Import from CRM Intake →
-                    </button>
                   </td>
                 </tr>
               ) : state.qBucket === 'red' && state.qConsoleTab !== 'done' && bucketCnt('red') === 0 ? (

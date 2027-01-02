@@ -30,11 +30,13 @@ import noraSymbolDark from '../../assets/brand/symbol-dark.svg';
 import samAvatar from '../../assets/avatars/sam.jpg';
 import priyaAvatar from '../../assets/avatars/priya.jpg';
 import davidAvatar from '../../assets/avatars/david.jpg';
+import claireAvatar from '../../assets/avatars/claire.jpg';
 
 const ROLE_AVATARS = {
   L1: samAvatar,
   L2: priyaAvatar,
-  RULES: davidAvatar
+  RULES: davidAvatar,
+  BUYER: claireAvatar
 };
 
 const INTAKE_GROUPS = [
@@ -79,7 +81,9 @@ export function Sidebar() {
 
   const visibleCases = state.role === 'L2'
     ? state.cases.filter(c => effectiveQueue(c, state) === 'L2')
-    : state.cases;
+    : state.role === 'L1'
+      ? state.cases.filter(c => !(c.directL2 || (c.manualQueue === 'L2' && !c.l1Reviewed)))
+      : state.cases;
   const openCases = visibleCases.filter(c => c.status === 'open' || c.status === 'awaiting_customer' || c.status === 'tech_exception');
   const openCnt = openCases.length;
   const urgentCases = openCases.filter(c => classifyBucket(c) === 'red');
@@ -101,23 +105,29 @@ export function Sidebar() {
   const avatarSrc = ROLE_AVATARS[state.role];
 
   const isAdmin = state.role === 'RULES';
+  const isExec = state.role === 'BUYER';
   const isQueueSection = state.view === 'queue' || state.view === 'workspace' || state.view === 'agent';
-  const railItems = isAdmin
-    ? [
-        { id: 'rules', label: 'Rules & policies', Icon: Shield },
-        { id: 'intake', label: 'Intake & data', Icon: Inbox }
-      ]
-    : [
-        { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
-        { id: 'queue', label: 'Disputes', Icon: List, urgent: hasUrgent },
-        { id: 'handback', label: 'Handback', Icon: Send },
-        { id: 'rules', label: 'Policy rules', Icon: Shield }
-      ];
+  const railItems = isExec
+    ? [{ id: 'executive', label: 'Executive overview', Icon: LayoutDashboard }]
+    : isAdmin
+      ? [
+          { id: 'rules', label: 'Rules & policies', Icon: Shield },
+          { id: 'intake', label: 'Intake & data', Icon: Inbox }
+        ]
+      : [
+          { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+          { id: 'queue', label: 'Disputes', Icon: List, urgent: hasUrgent },
+          { id: 'handback', label: 'Handback', Icon: Send },
+          { id: 'rules', label: 'Policy rules', Icon: Shield }
+        ];
 
-  const activeSection = isAdmin
-    ? (state.view === 'intake' ? 'intake' : 'rules')
-    : (isQueueSection ? 'queue' : (state.view || 'dashboard'));
+  const activeSection = isExec
+    ? 'executive'
+    : isAdmin
+      ? (state.view === 'intake' ? 'intake' : 'rules')
+      : (isQueueSection ? 'queue' : (state.view || 'dashboard'));
   const sectionMeta = {
+    executive: { title: 'Executive', sub: 'Read-only live KPIs' },
     dashboard: { title: 'Overview', sub: 'Live pipeline & shortcuts' },
     queue: { title: 'Disputes', sub: 'Queue views & active case' },
     intake: { title: 'Intake & data', sub: 'Sample loader & reset' },
@@ -223,6 +233,30 @@ export function Sidebar() {
   };
 
   const renderPanelContent = () => {
+    if (activeSection === 'executive') {
+      return (
+        <div className="rail-sec">
+          <div className="rail-sec-label">Live snapshot</div>
+          <div className="rail-stat-row">
+            <span>Total cases</span>
+            <b className="mono">{state.cases.length}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Open</span>
+            <b className="mono">{openCnt}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Urgent</span>
+            <b className="mono">{urgentCases.length}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Delivered</span>
+            <b className="mono">{deliveredCnt}</b>
+          </div>
+        </div>
+      );
+    }
+
     if (activeSection === 'dashboard') {
       const radarTab = state.sidebarPipelineTab || null;
       return (
@@ -416,9 +450,9 @@ export function Sidebar() {
         <button
           type="button"
           className="rail-logo-btn"
-          title={isAdmin ? 'nora. — Rules & policies' : 'nora. — Overview'}
-          aria-label={isAdmin ? 'Go to Rules & policies' : 'Go to Overview'}
-          onClick={() => go(isAdmin ? 'rules' : 'dashboard')}
+          title={isExec ? 'nora. — Executive overview' : isAdmin ? 'nora. — Rules & policies' : 'nora. — Overview'}
+          aria-label={isExec ? 'Go to Executive overview' : isAdmin ? 'Go to Rules & policies' : 'Go to Overview'}
+          onClick={() => go(isExec ? 'executive' : isAdmin ? 'rules' : 'dashboard')}
         >
           <img src={noraSymbolDark} alt="nora." />
         </button>

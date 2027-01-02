@@ -27,7 +27,9 @@ export function RulesPolicy() {
     addCategoryRuleset,
     openRuleEditorModal,
     moveRuleInDraft,
-    submitRulesetForApproval
+    submitRulesetForApproval,
+    rejectRuleset,
+    approveRuleset
   } = useNora();
 
   const [addingProfile, setAddingProfile] = useState(false);
@@ -122,6 +124,23 @@ export function RulesPolicy() {
               )}
             </button>
           </div>
+        ) : state.role === 'L2' && rs.status === 'pending_approval' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn bad"
+              onClick={() => rejectRuleset(rs.id)}
+            >
+              Send back to draft
+            </button>
+            <button
+              type="button"
+              className="btn ok"
+              onClick={() => approveRuleset(rs.id)}
+            >
+              Approve &amp; activate {rs.id}
+            </button>
+          </div>
         ) : (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 'var(--radius-control, 9px)', border: '1px solid #E2E6F0', background: '#FFFFFF', fontSize: 12, fontWeight: 600, color: '#475569' }}>
             <Lock size={12} aria-hidden="true" />
@@ -129,6 +148,49 @@ export function RulesPolicy() {
           </div>
         )}
       </div>
+
+      {/* Pending L2 Approval Banner */}
+      {state.role === 'L2' && rs.status === 'pending_approval' && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '12px 18px',
+            borderRadius: 12,
+            border: '1px solid #A7F3D0',
+            background: '#ECFDF5',
+            color: '#065F46',
+            fontSize: 13
+          }}
+        >
+          <div>
+            <b>Pending L2 approval · {rs.id}</b>
+            <span style={{ marginLeft: 8, color: '#047857' }}>
+              Submitted by Rules Admin. Live rules remain active until you approve.
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn bad sm"
+              onClick={() => rejectRuleset(rs.id)}
+            >
+              Send back to draft
+            </button>
+            <button
+              type="button"
+              className="btn ok sm"
+              onClick={() => approveRuleset(rs.id)}
+            >
+              Approve &amp; activate
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Draft Edit Banner */}
       {isAdmin && rs.status === 'draft' && (
@@ -724,8 +786,8 @@ export function RulesPolicy() {
                             type="button"
                             className="btn sm"
                             aria-label={`Move ${r.name} up`}
-                            title="Move up in priority"
-                            disabled={idx === 0}
+                            title={isLast ? 'Fallback rule must stay last.' : 'Move up in priority'}
+                            disabled={idx === 0 || isLast}
                             onClick={() => moveRuleInDraft(rs.id, r.id, -1)}
                             style={{ padding: '5px 7px' }}
                           >
@@ -735,8 +797,8 @@ export function RulesPolicy() {
                             type="button"
                             className="btn sm"
                             aria-label={`Move ${r.name} down`}
-                            title="Move down in priority"
-                            disabled={idx === rs.rules.length - 1}
+                            title={isLast ? 'Fallback rule must stay last.' : 'Move down in priority'}
+                            disabled={idx >= rs.rules.length - 2}
                             onClick={() => moveRuleInDraft(rs.id, r.id, 1)}
                             style={{ padding: '5px 7px' }}
                           >
@@ -1046,12 +1108,19 @@ export function RulesPolicy() {
       </details>
 
       {/* Operator Feedback Log */}
-      {allFeedback.length > 0 && (
-        <section style={{ borderRadius: 14, background: '#FFFFFF', border: '1px solid #E2E6F0', overflow: 'hidden' }}>
-          <div style={{ padding: '14px 18px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <section style={{ borderRadius: 14, background: '#FFFFFF', border: '1px solid #E2E6F0', overflow: 'hidden' }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid #EEF1F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <b style={{ fontSize: 15, fontWeight: 600, color: '#01143F' }}>Operator feedback log</b>
-            <span className="mono" style={{ fontSize: 12, color: '#64748B' }}>{allFeedback.length} entries</span>
+            <span className="badge b-amber">Planned</span>
           </div>
+          <span className="mono" style={{ fontSize: 12, color: '#64748B' }}>{allFeedback.length} entries</span>
+        </div>
+        {allFeedback.length === 0 ? (
+          <div style={{ padding: '20px 18px', fontSize: 13, color: '#5B677A' }}>
+            No operator corrections captured yet. Corrections flagged via <b>Report AI error</b> appear here for human review.
+          </div>
+        ) : (
           <div style={{ width: '100%', overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
               <thead>
@@ -1077,8 +1146,8 @@ export function RulesPolicy() {
                     <td style={{ padding: '12px 18px', textAlign: 'right' }}>
                       <button
                         type="button"
+                        className="btn sm"
                         onClick={() => go('workspace', f.caseId)}
-                        style={{ height: 30, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF', color: '#01143F', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                       >
                         Open →
                       </button>
@@ -1088,8 +1157,8 @@ export function RulesPolicy() {
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+        )}
+      </section>
     </div>
   );
 }

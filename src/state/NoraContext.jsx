@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { GUIDED_TOUR_STEPS, ROLE_SHORT } from '../data/config.js';
-import { buildTenSampleDisputes } from '../data/sampleDisputes.js';
+import { buildL2DirectDisputes, buildTenSampleDisputes } from '../data/sampleDisputes.js';
 import {
   classifyBucket,
   getRulesetById as getRulesetByIdPure,
@@ -55,6 +55,9 @@ export function NoraProvider({ children }) {
       if (prev.role === 'RULES' && normalized !== 'rules' && normalized !== 'intake') {
         return { ...prev, view: 'rules' };
       }
+      if (prev.role === 'BUYER') {
+        return { ...prev, view: 'executive' };
+      }
       return {
         ...prev,
         view: normalized,
@@ -81,33 +84,11 @@ export function NoraProvider({ children }) {
   }, [toast]);
 
   const importSampleDisputes = useCallback((mode) => {
-    const batch = buildTenSampleDisputes(state);
-    let imported = [];
-    if (mode === 'l2_rules') {
-      imported = batch
-        .filter(c => evalRule(c, state.l2Threshold, null, state).queue === 'L2')
-        .map(c => ({ ...c, manualQueue: null, l1Reviewed: false }));
-    } else if (mode === 'l2_from_l1') {
-      imported = batch.slice(0, 4).map(c => ({
-        ...c,
-        manualQueue: 'L2',
-        l1Reviewed: true,
-        l1Review: {
-          actor: ROLE_SHORT.L1,
-          at: 'Just now',
-          checks: ['bank_snap', 'txn_details', 'cat_amt', 'evidence', 'risk_tone'],
-          ask: 'approve_draft',
-          notes: 'Imported as L1-escalated case awaiting L2 manager review.',
-          divergedFromAi: false,
-          aiDraftBaseline: c.draft || ''
-        }
-      }));
-    } else {
-      // l1_all: do not auto-filter; L1 reviews and sends to L2 manually
-      imported = batch;
-    }
+    const imported = mode === 'l2_rules'
+      ? buildL2DirectDisputes(state)
+      : buildTenSampleDisputes(state).map(c => ({ ...c, manualQueue: 'L1' })); // l1_all: stay in L1 until L1 manually escalates to L2
     if (!imported.length) {
-      toast('No matching disputes to import for the active ruleset.');
+      toast('No matching disputes to import.');
       return;
     }
     setState(prev => ({
@@ -119,14 +100,15 @@ export function NoraProvider({ children }) {
       qConsoleTab: 'todo',
       qFilter: 'all'
     }));
-    if (mode === 'l2_rules') toast(`Imported ${imported.length} rule-assigned L2 disputes.`);
-    else if (mode === 'l2_from_l1') toast(`Imported ${imported.length} L1-escalated disputes into L2 queue.`);
-    else toast(`Imported ${imported.length} disputes into queue.`);
+    const firstId = imported[0]?.id;
+    const lastId = imported[imported.length - 1]?.id;
+    if (mode === 'l2_rules') toast(`Imported ${imported.length} L2-assigned disputes (${firstId} – ${lastId}).`);
+    else toast(`Imported ${imported.length} disputes (${firstId} – ${lastId}).`);
   }, [state, toast]);
 
   const resetWorkspaceData = useCallback(() => {
     setState(prev => {
-      if (prev.role !== 'RULES') return prev;
+      if (prev.loggedIn && prev.role !== 'RULES') return prev;
       return {
         ...prev,
         cases: [],
@@ -148,7 +130,7 @@ export function NoraProvider({ children }) {
       ...prev,
       role: r,
       loggedIn: true,
-      view: r === 'RULES' ? 'rules' : 'dashboard'
+      view: r === 'RULES' ? 'rules' : r === 'BUYER' ? 'executive' : 'dashboard'
     }));
     toast(`Signed in as ${ROLE_SHORT[r] || r}`);
   }, [toast]);
@@ -599,15 +581,32 @@ export function NoraProvider({ children }) {
       ...prev,
       rulesets: (prev.rulesets || []).map(rs => {
         if (rs.id !== rulesetId || rs.status !== 'draft') return rs;
+        const lastIdx = rs.rules.length - 1;
         const idx = rs.rules.findIndex(r => r.id === ruleId);
         const swap = idx + dir;
-        if (idx < 0 || swap < 0 || swap >= rs.rules.length) return rs;
+        if (idx < 0 || idx === lastIdx || swap < 0 || swap >= lastIdx) return rs;
         const nextRules = [...rs.rules];
         [nextRules[idx], nextRules[swap]] = [nextRules[swap], nextRules[idx]];
         return { ...rs, rules: nextRules };
       })
     }));
   }, [state.role]);
+
+  const rejectRuleset = useCallback((id) => {
+    if (state.role !== 'L2') {
+      toast('Only L2 Manager can reject a pending ruleset.');
+      return;
+    }
+    setState(prev => ({
+      ...prev,
+      rulesets: (prev.rulesets || []).map(rs => (
+        rs.id === id && rs.status === 'pending_approval'
+          ? { ...rs, status: 'draft' }
+          : rs
+      ))
+    }));
+    toast(`${id} returned to Draft for revision.`);
+  }, [state.role, toast]);
 
   const submitRulesetForApproval = useCallback((id) => {
     if (state.role !== 'RULES') {
@@ -687,6 +686,7 @@ export function NoraProvider({ children }) {
     saveRuleInDraft,
     moveRuleInDraft,
     submitRulesetForApproval,
+    rejectRuleset,
     approveRuleset
   };
 

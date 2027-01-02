@@ -201,7 +201,7 @@ export function CaseWorkspace() {
       ? 'Customer is NOT emailed yet — your Manager reviews this next.'
       : 'Queues this reply for CRM delivery (Step 12 Outbox).';
 
-  const isFresh = c.noraAnalyzed === false || (!c.noraAnalyzed && !String(c.draft || '').trim() && c.status === 'open');
+  const isFresh = !c.l1Reviewed && (c.noraAnalyzed === false || (!c.noraAnalyzed && !String(c.draft || '').trim() && c.status === 'open'));
 
   const handleAnalyzeWithNora = () => {
     setModal({ type: 'analyzeCase', caseId: c.id });
@@ -1405,8 +1405,14 @@ export function CaseWorkspace() {
                       <button
                         type="button"
                         className="cw-primary-btn"
-                        disabled={!perm.ok}
-                        title={!perm.ok ? perm.reason : undefined}
+                        disabled={!perm.ok || l1DraftChecks.length < L1_CHECKS.length}
+                        title={
+                          !perm.ok
+                            ? perm.reason
+                            : l1DraftChecks.length < L1_CHECKS.length
+                              ? `Complete all ${L1_CHECKS.length} verification checks to unlock escalation.`
+                              : undefined
+                        }
                         onClick={() => escalateHuman(c.id, 'L2', draft, l1Notes, l1DraftChecks, l1DraftAsk)}
                       >
                         <span>Send to Manager</span>

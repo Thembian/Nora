@@ -1,11 +1,12 @@
 {
   "0": "useNora",
-  "1": "NoraContext.jsx",
+  "1": "LoginView.jsx",
   "2": "CaseWorkspace.jsx",
-  "3": "AppShell.jsx",
+  "3": "App.jsx",
   "4": "useExposureHero.js",
   "5": "export-zip.mjs",
-  "6": "Sidebar.jsx",
-  "8": "intakePersistence.test.js",
+  "6": "CrmIntake.jsx",
+  "7": "rulesEngine.js",
+  "8": "LoginView.jsx",
   "15": "package.json"
 }

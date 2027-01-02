@@ -4,6 +4,7 @@ import { GUIDED_TOUR_STEPS, TITLES } from '../../data/config.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import { AgentTrace } from '../agent/AgentTrace.jsx';
 import { Dashboard } from '../dashboard/Dashboard.jsx';
+import { ExecutiveDashboard } from '../dashboard/ExecutiveDashboard.jsx';
 import { CrmHandback } from '../handback/CrmHandback.jsx';
 import { CrmIntake } from '../intake/CrmIntake.jsx';
 import { DisputesQueue } from '../queue/DisputesQueue.jsx';
@@ -121,6 +122,7 @@ export function AppShell() {
           )}
 
           <main className="content" id="viewRoot" ref={viewRootRef} tabIndex={-1} key={state.view}>
+            {state.view === 'executive' && <ExecutiveDashboard />}
             {state.view === 'dashboard' && <Dashboard />}
             {state.view === 'queue' && <DisputesQueue />}
             {state.view === 'workspace' && <CaseWorkspace />}
