@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GitBranch, Lock, Plus, Table } from 'lucide-react';
+import { GitBranch, Lock, Pencil, Plus, Table } from 'lucide-react';
 import {
   buildRuleTrace,
   evalRule,
@@ -31,6 +31,7 @@ export function RulesPolicy() {
 
   const [addingProfile, setAddingProfile] = useState(false);
   const [newProfile, setNewProfile] = useState({ category: '', tier: 'Retail', l2Threshold: 250, slaMins: 60, evidenceDays: 15, escalation: '' });
+  const [traceEnabled, setTraceEnabled] = useState(false);
 
   const rulesets = Array.isArray(state.rulesets) ? state.rulesets : [];
   const categoryRulesets = Array.isArray(state.categoryRulesets) ? state.categoryRulesets : [];
@@ -62,7 +63,9 @@ export function RulesPolicy() {
   const traceCaseId = scopedCasesForTrace.some(x => x.id === state.ruleTraceCaseId)
     ? state.ruleTraceCaseId
     : (scopedCasesForTrace[0]?.id || '');
-  const traceCase = scopedCasesForTrace.find(x => x.id === traceCaseId) || scopedCasesForTrace[0];
+  const traceCase = traceEnabled
+    ? (scopedCasesForTrace.find(x => x.id === traceCaseId) || scopedCasesForTrace[0])
+    : null;
   const traceRows = traceCase ? buildRuleTrace(traceCase, selectedCat ? effThreshold : undefined, rs, state) : [];
   const traceById = Object.fromEntries(traceRows.map(t => [t.id, t]));
 
@@ -79,13 +82,13 @@ export function RulesPolicy() {
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <small style={{ display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#475569', marginBottom: 4 }}>
-            POLICY RULES · STEP 09
+            POLICY RULES
           </small>
           <h2 style={{ margin: 0, fontFamily: 'var(--font-heading, var(--font))', fontSize: 32, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.08, color: '#01143F' }}>
             Rules &amp; policies<span style={{ color: '#FFAB4C' }}>.</span>
           </h2>
           <p style={{ margin: '6px 0 0', fontSize: 14, color: '#334155' }}>
-            First-match bank rules decide routing and SLAs. AI drafts only after rules run.
+            Manage the ordered rules that decide case routing, SLAs, and escalations before AI drafts a reply.
           </p>
         </div>
 
@@ -94,42 +97,28 @@ export function RulesPolicy() {
             {rs.status === 'draft' && (
               <button
                 type="button"
+                className="btn amb"
                 onClick={() => submitRulesetForApproval(rs.id)}
-                style={{
-                  height: 38,
-                  padding: '0 14px',
-                  border: '1px solid #D8DEE9',
-                  borderRadius: 'var(--radius-control, 9px)',
-                  background: '#FFFFFF',
-                  color: '#01143F',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
               >
                 Submit {rs.id} for L2 approval →
               </button>
             )}
             <button
               type="button"
+              className="btn pri"
               onClick={() => openRuleEditorModal(rs.id, '')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                height: 38,
-                padding: '0 14px',
-                border: 0,
-                borderRadius: 'var(--radius-control, 9px)',
-                background: '#01143F',
-                color: '#FFFFFF',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
             >
-              <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-              <span>Fork new draft</span>
+              {rs.status === 'draft' ? (
+                <>
+                  <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Add rule</span>
+                </>
+              ) : (
+                <>
+                  <Pencil size={13.5} strokeWidth={2.1} aria-hidden="true" />
+                  <span>Edit rules (new draft)</span>
+                </>
+              )}
             </button>
           </div>
         ) : (
@@ -216,6 +205,9 @@ export function RulesPolicy() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', marginRight: 2 }}>
+              Version
+            </span>
             {rulesets.map(item => {
               const active = item.id === rs.id;
               const meta = STATUS_META[item.status] || STATUS_META.superseded;
@@ -247,9 +239,12 @@ export function RulesPolicy() {
               );
             })}
             {isAdmin && isImmutable && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#64748B', marginLeft: 4 }}>
+              <span
+                title="Live and past versions are protected. Click Edit rules (new draft) to make changes safely."
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 500, color: '#64748B', marginLeft: 4 }}
+              >
                 <Lock size={11} aria-hidden="true" />
-                Immutable
+                {rs.status === 'approved_active' ? 'Read-only (Live)' : 'Read-only'}
               </span>
             )}
           </div>
@@ -613,12 +608,8 @@ export function RulesPolicy() {
             {canEditRows && (
               <button
                 type="button"
+                className="btn sm pri"
                 onClick={() => openRuleEditorModal(rs.id, '')}
-                style={{
-                  height: 34, padding: '0 12px', border: '1px solid #D8DEE9',
-                  borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF',
-                  color: '#01143F', fontSize: 12.5, fontWeight: 600, cursor: 'pointer'
-                }}
               >
                 + Add rule
               </button>
@@ -692,14 +683,10 @@ export function RulesPolicy() {
                     <div style={{ textAlign: 'right' }}>
                       <button
                         type="button"
+                        className="btn sm"
                         onClick={() => openRuleEditorModal(rs.id, r.id)}
-                        style={{
-                          height: 30, padding: '0 10px', border: '1px solid #D8DEE9',
-                          borderRadius: 'var(--radius-control, 9px)', background: '#FFFFFF',
-                          color: '#01143F', fontSize: 12, fontWeight: 600, cursor: 'pointer'
-                        }}
                       >
-                        {rs.status === 'draft' ? 'Edit' : 'Clone & edit'}
+                        {rs.status === 'draft' ? 'Edit' : 'Edit in draft'}
                       </button>
                     </div>
                   )}
@@ -724,13 +711,21 @@ export function RulesPolicy() {
 
               {scopedCasesForTrace.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label htmlFor="treeTraceSel" style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Trace case</label>
+                  <label htmlFor="treeTraceSel" style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Test a case</label>
                   <select
                     id="treeTraceSel"
-                    value={traceCaseId}
-                    onChange={e => patchState({ ruleTraceCaseId: e.target.value })}
+                    value={traceEnabled ? traceCaseId : ''}
+                    onChange={e => {
+                      if (!e.target.value) {
+                        setTraceEnabled(false);
+                      } else {
+                        setTraceEnabled(true);
+                        patchState({ ruleTraceCaseId: e.target.value });
+                      }
+                    }}
                     style={{ height: 32, padding: '0 10px', border: '1px solid #D8DEE9', borderRadius: 'var(--radius-control, 9px)', fontSize: 12, background: '#FFFFFF', color: '#01143F', fontVariantNumeric: 'tabular-nums' }}
                   >
+                    <option value="">Off (clean view)</option>
                     {scopedCasesForTrace.map(x => (
                       <option key={x.id} value={x.id}>{x.id} · {x.rawId} ({money(x.amount)})</option>
                     ))}

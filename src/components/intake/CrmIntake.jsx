@@ -1,15 +1,60 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronRight, Database, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, Database, Eye, EyeOff, Plus, Trash2, Upload } from 'lucide-react';
 import { buildTenSampleDisputes } from '../../data/sampleDisputes.js';
 import { classifyBucket, evalRule, getActiveRuleset } from '../../engine/rulesEngine.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import { money } from '../../utils/format.js';
+import {
+  PARTNER_LOGO_EVENT,
+  PARTNER_LOGO_KEY,
+  PartnerLogo,
+  readStoredPartnerLogo
+} from '../shared/PartnerLogo.jsx';
 
 export function CrmIntake() {
-  const { state, go, loadSampleDisputes, resetWorkspaceData } = useNora();
+  const { state, go, toast, loadSampleDisputes, resetWorkspaceData } = useNora();
   const [confirmReset, setConfirmReset] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [expandedPreviewId, setExpandedPreviewId] = useState(null);
+  const [hasCustomLogo, setHasCustomLogo] = useState(() => Boolean(readStoredPartnerLogo()));
+  const logoInputRef = useRef(null);
+
+  const handleLogoUpload = e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) {
+      toast('Please upload a PNG, JPG, WebP, or SVG image.');
+      return;
+    }
+    if (file.size > 500 * 1024) {
+      toast('Logo must be 500 KB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        window.localStorage.setItem(PARTNER_LOGO_KEY, String(reader.result || ''));
+        setHasCustomLogo(true);
+        window.dispatchEvent(new Event(PARTNER_LOGO_EVENT));
+        toast('Partner logo updated in this browser.');
+      } catch {
+        toast('Could not save logo — browser storage is full.');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleLogoReset = () => {
+    try {
+      window.localStorage.removeItem(PARTNER_LOGO_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setHasCustomLogo(false);
+    window.dispatchEvent(new Event(PARTNER_LOGO_EVENT));
+    toast('Partner logo reset to Thembian.');
+  };
 
   const activeRs = getActiveRuleset(state);
   const cases = state.cases || [];
@@ -32,6 +77,91 @@ export function CrmIntake() {
     setExpandedPreviewId(null);
   };
 
+  const isConfigTab = state.intakeTab === 'config';
+
+  if (isConfigTab) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div>
+          <small style={{ display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748B', marginBottom: 4 }}>
+            ADMIN CONFIGURATION
+          </small>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading, var(--font))', fontSize: 32, fontWeight: 600, letterSpacing: '-0.025em', lineHeight: 1.08, color: '#01143F' }}>
+            Configuration<span style={{ color: '#FFAB4C' }}>.</span>
+          </h2>
+          <p style={{ margin: '6px 0 0', fontSize: 14, color: '#5B677A' }}>
+            Customize partner branding shown on the login screen and workspace topbar.
+          </p>
+        </div>
+
+        <section
+          style={{
+            padding: 20,
+            borderRadius: 14,
+            background: '#FFFFFF',
+            border: '1px solid #E2E6F0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            flexWrap: 'wrap'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div
+              style={{
+                padding: 8,
+                borderRadius: 10,
+                border: '1px solid #E2E6F0',
+                background: '#F8FAFC',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <PartnerLogo height={38} variant="light" />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#01143F' }}>
+                Partner logo
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#5B677A' }}>
+                Shown on the login screen and topbar. Saved in this browser (max 500 KB · PNG, JPG, WebP, or SVG).
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={handleLogoUpload}
+              style={{ display: 'none' }}
+            />
+            <button
+              type="button"
+              className="btn pri"
+              onClick={() => logoInputRef.current?.click()}
+            >
+              <Upload size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Upload logo</span>
+            </button>
+            {hasCustomLogo && (
+              <button
+                type="button"
+                className="btn bad"
+                onClick={handleLogoReset}
+              >
+                Reset to Thembian
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Header */}
@@ -48,27 +178,29 @@ export function CrmIntake() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => go('queue')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            height: 36,
-            padding: '0 14px',
-            border: '1px solid #D8DEE9',
-            borderRadius: 'var(--radius-control, 9px)',
-            background: '#FFFFFF',
-            color: '#01143F',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          <span>Open queue</span>
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+        {state.role !== 'RULES' && (
+          <button
+            type="button"
+            onClick={() => go('queue')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              height: 36,
+              padding: '0 14px',
+              border: '1px solid #D8DEE9',
+              borderRadius: 'var(--radius-control, 9px)',
+              background: '#FFFFFF',
+              color: '#01143F',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            <span>Open queue</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* Primary Action Grid: Load 10 Sample Cases + Reset */}

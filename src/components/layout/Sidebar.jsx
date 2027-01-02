@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   RotateCcw,
   Send,
+  Settings,
   Shield,
   Sparkles,
   Table,
@@ -100,21 +101,27 @@ export function Sidebar() {
 
   const isAdmin = state.role === 'RULES';
   const isQueueSection = state.view === 'queue' || state.view === 'workspace' || state.view === 'agent';
-  const railItems = [
-    { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
-    { id: 'queue', label: 'Disputes', Icon: List, urgent: hasUrgent },
-    ...(isAdmin ? [{ id: 'intake', label: 'Intake', Icon: Inbox }] : []),
-    { id: 'handback', label: 'Handback', Icon: Send },
-    { id: 'rules', label: 'Policy rules', Icon: Shield }
-  ];
+  const railItems = isAdmin
+    ? [
+        { id: 'rules', label: 'Rules & policies', Icon: Shield },
+        { id: 'intake', label: 'Intake & data', Icon: Inbox }
+      ]
+    : [
+        { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+        { id: 'queue', label: 'Disputes', Icon: List, urgent: hasUrgent },
+        { id: 'handback', label: 'Handback', Icon: Send },
+        { id: 'rules', label: 'Policy rules', Icon: Shield }
+      ];
 
-  const activeSection = isQueueSection ? 'queue' : (state.view || 'dashboard');
+  const activeSection = isAdmin
+    ? (state.view === 'intake' ? 'intake' : 'rules')
+    : (isQueueSection ? 'queue' : (state.view || 'dashboard'));
   const sectionMeta = {
     dashboard: { title: 'Overview', sub: 'Live pipeline & shortcuts' },
     queue: { title: 'Disputes', sub: 'Queue views & active case' },
-    intake: { title: 'Intake', sub: 'Sample loader & reset' },
+    intake: { title: 'Intake & data', sub: 'Sample loader & reset' },
     handback: { title: 'Handback', sub: 'CRM sync & effectiveness' },
-    rules: { title: 'Policy rules', sub: 'Views & ruleset versions' }
+    rules: { title: 'Rules & policies', sub: isAdmin ? 'Governance summary' : 'Active ruleset' }
   };
   const curMeta = sectionMeta[activeSection] || sectionMeta.dashboard;
 
@@ -281,19 +288,26 @@ export function Sidebar() {
     }
 
     if (activeSection === 'intake') {
+      const intakeTab = state.intakeTab || 'data';
       return (
-        <div className="rail-sec">
-          <div className="rail-sec-label">Admin storage</div>
-          <div className="rail-stat-row">
-            <span>Cases in browser</span>
-            <b className="mono">{state.cases.length}</b>
+        <>
+          <div className="rail-sec">
+            <div className="rail-sec-label">Menu</div>
+            {renderSubBtn('Data intake', intakeTab === 'data', () => patchState({ intakeTab: 'data' }), { Icon: Inbox })}
+            {renderSubBtn('Configuration', intakeTab === 'config', () => patchState({ intakeTab: 'config' }), { Icon: Settings })}
           </div>
-          <div className="rail-stat-row">
-            <span>Active ruleset</span>
-            <b className="mono">{activeRs ? activeRs.id : '—'}</b>
+          <div className="rail-sec">
+            <div className="rail-sec-label">Admin storage</div>
+            <div className="rail-stat-row">
+              <span>Cases in browser</span>
+              <b className="mono">{state.cases.length}</b>
+            </div>
+            <div className="rail-stat-row">
+              <span>Active ruleset</span>
+              <b className="mono">{activeRs ? activeRs.id : '—'}</b>
+            </div>
           </div>
-          {renderSubBtn('Open queue', false, () => go('queue'), { Icon: List, cnt: openCnt })}
-        </div>
+        </>
       );
     }
 
@@ -330,32 +344,54 @@ export function Sidebar() {
       );
     }
 
-    // Policy rules
-    const mode = state.ruleViewMode || 'truth_table';
+    // Policy rules — single source of truth lives on the Rules & policies page
     const rulesets = Array.isArray(state.rulesets) ? state.rulesets : [];
-    const selectedId = state.selectedRulesetId || activeRs?.id;
+    const categoryCount = Array.isArray(state.categoryRulesets) ? state.categoryRulesets.length : 0;
+    const draftCount = rulesets.filter(r => r.status === 'draft').length;
+    const pendingCount = rulesets.filter(r => r.status === 'pending_approval').length;
+    const rated = state.cases.filter(c => c.rating);
+    const avgCsat = rated.length ? (rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(1) : '—';
 
     return (
       <>
         <div className="rail-sec">
-          <div className="rail-sec-label">View mode</div>
-          {renderSubBtn('Truth table', mode === 'truth_table', () => patchState({ ruleViewMode: 'truth_table' }), { Icon: Table })}
-          {renderSubBtn('Decision tree', mode === 'decision_tree', () => patchState({ ruleViewMode: 'decision_tree' }), { Icon: GitBranch })}
+          <div className="rail-sec-label">Policy health</div>
+          <div className="rail-stat-row">
+            <span>Active version</span>
+            <b className="mono">{activeRs?.id || '—'}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Routing rules</span>
+            <b className="mono">{activeRs?.rules?.length || 0}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Category profiles</span>
+            <b className="mono">{categoryCount}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Drafts / Pending</span>
+            <b className="mono">{draftCount + pendingCount}</b>
+          </div>
         </div>
 
         <div className="rail-sec">
-          <div className="rail-sec-label">Ruleset versions</div>
-          {rulesets.map(rs =>
-            renderSubBtn(
-              rs.id,
-              selectedId === rs.id,
-              () => selectRuleset(rs.id),
-              {
-                dot: rs.status === 'approved_active' ? 'ok' : rs.status === 'pending_approval' ? 'warn' : undefined
-              }
-            )
-          )}
+          <div className="rail-sec-label">CRM effectiveness</div>
+          <div className="rail-stat-row">
+            <span>Avg CSAT</span>
+            <b className="mono">{avgCsat === '—' ? '—' : `${avgCsat}★`}</b>
+          </div>
+          <div className="rail-stat-row">
+            <span>Rated cases</span>
+            <b className="mono">{rated.length}</b>
+          </div>
         </div>
+
+        {isAdmin && (
+          <div className="rail-sec">
+            <div className="rail-sec-label">Admin tools</div>
+            {renderSubBtn('Intake & test data', false, () => go('intake'), { Icon: Inbox })}
+          </div>
+        )}
       </>
     );
   };
@@ -367,9 +403,9 @@ export function Sidebar() {
         <button
           type="button"
           className="rail-logo-btn"
-          title="nora. — Overview"
-          aria-label="Go to Overview"
-          onClick={() => go('dashboard')}
+          title={isAdmin ? 'nora. — Rules & policies' : 'nora. — Overview'}
+          aria-label={isAdmin ? 'Go to Rules & policies' : 'Go to Overview'}
+          onClick={() => go(isAdmin ? 'rules' : 'dashboard')}
         >
           <img src={noraSymbolDark} alt="nora." />
         </button>

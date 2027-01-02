@@ -6,6 +6,7 @@ import { useNora } from '../../state/NoraContext.jsx';
 import { useWebGLHero } from './useWebGLHero.js';
 import noraHorizontalLight from '../../assets/brand/horizontal-light.svg';
 import noraWordmarkLight from '../../assets/brand/wordmark-light.svg';
+import { PartnerLogo } from '../shared/PartnerLogo.jsx';
 import signInBg from '../../assets/sign-in-background.png';
 import samAvatar from '../../assets/avatars/sam.jpg';
 import priyaAvatar from '../../assets/avatars/priya.jpg';
@@ -107,7 +108,10 @@ export function LoginView() {
           <section className="login-panel" aria-label="Staff access">
             <header className="login-brand-row">
               <img className="login-brand-logo" src={noraHorizontalLight} alt="nora." />
-              <span className="login-brand-product">Dispute Operations</span>
+              <span className="login-brand-product" style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <span aria-hidden="true" style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.22)' }} />
+                <PartnerLogo height={28} variant="dark" />
+              </span>
             </header>
 
             <div className="login-content" data-view={recoveryOpen ? 'recovery' : 'sign-in'}>

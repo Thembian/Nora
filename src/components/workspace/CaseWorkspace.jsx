@@ -883,6 +883,80 @@ export function CaseWorkspace() {
                 </div>
               </div>
 
+              {(() => {
+                const txList = Array.isArray(c.transactions) ? c.transactions : [];
+                if (txList.length === 0) {
+                  return (
+                    <div className="cw-guide warn" role="status">
+                      <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+                      <div>
+                        <b>No supporting transactions found.</b> Core Banking and Card Solution returned no matching entries for {c.rawId || c.id}. Verify manually in the source system before resolution.
+                      </div>
+                    </div>
+                  );
+                }
+                const sources = [...new Set(txList.map(t => t.source).filter(Boolean))].join(' · ');
+                return (
+                  <div
+                    style={{
+                      border: '1px solid #E2E6F0',
+                      borderRadius: 'var(--radius-control, 9px)',
+                      background: '#FFFFFF',
+                      overflow: 'hidden'
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: '9px 14px',
+                        background: '#F8FAFC',
+                        borderBottom: '1px solid #EEF1F6'
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#475569' }}>
+                        Transaction Summary
+                      </span>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>
+                        {sources || 'Source System'} · {txList.length}
+                      </span>
+                    </div>
+                    {txList.map((tx, idx) => (
+                      <div
+                        key={tx.id || idx}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          padding: '10px 14px',
+                          borderBottom: idx < txList.length - 1 ? '1px solid #EEF1F6' : 'none'
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {tx.description}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>
+                            {tx.date} · {tx.source}{tx.id ? ` · ${tx.id}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <div className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                            {money(tx.amount)}
+                          </div>
+                          <div style={{ fontSize: 11, fontWeight: 600, color: tx.status === 'Not Posted' ? '#B45309' : '#047857' }}>
+                            {tx.status || 'Posted'}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {rep.level !== 'Low' && (
                 <div className={`cw-guide ${rep.level === 'High' ? 'bad' : 'warn'}`}>
                   <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
@@ -966,7 +1040,7 @@ export function CaseWorkspace() {
                     : (c.status === 'delivered' || c.status === 'closed')
                       ? 'Delivered to customer via CRM'
                       : isL1Red
-                        ? 'Complete the 4 checks below to unlock escalation'
+                        ? `Complete the ${L1_CHECKS.length} checks below to unlock escalation`
                         : qTarget === 'L2'
                           ? 'Review L1’s submission and approve or send back'
                           : 'Review the draft below and queue it for CRM'}
@@ -1348,13 +1422,9 @@ export function CaseWorkspace() {
                     ) : isL1Red ? (
                       <button
                         type="button"
+                        className="cw-primary-btn"
                         disabled={!perm.ok}
                         onClick={() => escalateHuman(c.id, 'L2', draft, l1Notes, l1DraftChecks, l1DraftAsk)}
-                        style={{
-                          width: '100%', height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                          border: 0, borderRadius: 'var(--radius-control, 9px)', background: '#01143F', color: '#FFFFFF',
-                          fontSize: 13.5, fontWeight: 600, cursor: perm.ok ? 'pointer' : 'not-allowed', opacity: perm.ok ? 1 : 0.45
-                        }}
                       >
                         <span>Send to Manager</span>
                         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
@@ -1362,13 +1432,9 @@ export function CaseWorkspace() {
                     ) : (
                       <button
                         type="button"
+                        className="cw-primary-btn"
                         disabled={!canApproveHandback}
                         onClick={() => approveToHandback(c.id, draft, l1Notes)}
-                        style={{
-                          width: '100%', height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                          border: 0, borderRadius: 'var(--radius-control, 9px)', background: '#01143F', color: '#FFFFFF',
-                          fontSize: 13.5, fontWeight: 600, cursor: canApproveHandback ? 'pointer' : 'not-allowed', opacity: canApproveHandback ? 1 : 0.45
-                        }}
                       >
                         <span>{approveLbl}</span>
                         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
@@ -1377,28 +1443,52 @@ export function CaseWorkspace() {
                     <div style={{ marginTop: 8, textAlign: 'center', fontSize: 12, color: '#64748B' }}>{outcomePreview}</div>
                   </div>
 
-                  {/* Quiet text-link secondary actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 16, paddingTop: 10, borderTop: '1px solid #EEF1F6' }}>
+                  {/* Secondary 3-D action buttons */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 12, borderTop: '1px solid #EEF1F6' }}>
                     {qTarget === 'L1' ? (
                       <>
-                        <button type="button" disabled={!perm.ok} onClick={() => markAwaiting(c.id)} style={{ border: 0, background: 'transparent', padding: 0, fontSize: 12, fontWeight: 600, color: perm.ok ? '#475569' : '#94A3B8', cursor: perm.ok ? 'pointer' : 'not-allowed' }}>
+                        <button
+                          type="button"
+                          className="cw-sec-btn"
+                          disabled={!perm.ok}
+                          onClick={() => markAwaiting(c.id)}
+                        >
                           Ask for proof ({state.timeoutDays}d)
                         </button>
-                        <button type="button" disabled={!perm.ok} onClick={() => parkCase(c.id, l1Notes)} style={{ border: 0, background: 'transparent', padding: 0, fontSize: 12, fontWeight: 600, color: perm.ok ? '#475569' : '#94A3B8', cursor: perm.ok ? 'pointer' : 'not-allowed' }}>
+                        <button
+                          type="button"
+                          className="cw-sec-btn"
+                          disabled={!perm.ok}
+                          onClick={() => parkCase(c.id, l1Notes)}
+                        >
                           Hold for later
                         </button>
                       </>
                     ) : (
                       <>
-                        <button type="button" disabled={!perm.ok} onClick={() => returnToL1(c.id)} style={{ border: 0, background: 'transparent', padding: 0, fontSize: 12, fontWeight: 600, color: perm.ok ? '#475569' : '#94A3B8', cursor: perm.ok ? 'pointer' : 'not-allowed' }}>
+                        <button
+                          type="button"
+                          className="cw-sec-btn"
+                          disabled={!perm.ok}
+                          onClick={() => returnToL1(c.id)}
+                        >
                           Send back to L1
                         </button>
-                        <button type="button" disabled={!perm.ok} onClick={() => escalateHuman(c.id, 'Senior', draft, l1Notes, l1DraftChecks, l1DraftAsk)} style={{ border: 0, background: 'transparent', padding: 0, fontSize: 12, fontWeight: 600, color: perm.ok ? '#B91C1C' : '#94A3B8', cursor: perm.ok ? 'pointer' : 'not-allowed' }}>
+                        <button
+                          type="button"
+                          className="cw-sec-btn bad"
+                          disabled={!perm.ok}
+                          onClick={() => escalateHuman(c.id, 'Senior', draft, l1Notes, l1DraftChecks, l1DraftAsk)}
+                        >
                           Escalate to Senior
                         </button>
                       </>
                     )}
-                    <button type="button" onClick={() => flagTechException(c.id)} style={{ border: 0, background: 'transparent', padding: 0, fontSize: 12, fontWeight: 600, color: '#64748B', cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      className="cw-sec-btn"
+                      onClick={() => flagTechException(c.id)}
+                    >
                       Report AI error
                     </button>
                   </div>

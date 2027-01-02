@@ -2,10 +2,10 @@
   "0": "useNora",
   "1": "NoraContext.jsx",
   "2": "CaseWorkspace.jsx",
-  "3": "App.jsx",
+  "3": "AppShell.jsx",
   "4": "useExposureHero.js",
   "5": "export-zip.mjs",
   "6": "Sidebar.jsx",
-  "7": "rulesEngine.js",
+  "8": "intakePersistence.test.js",
   "15": "package.json"
 }

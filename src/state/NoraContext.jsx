@@ -52,6 +52,9 @@ export function NoraProvider({ children }) {
       if (normalized === 'intake' && prev.role !== 'RULES') {
         return { ...prev, view: 'dashboard' };
       }
+      if (prev.role === 'RULES' && normalized !== 'rules' && normalized !== 'intake') {
+        return { ...prev, view: 'rules' };
+      }
       return {
         ...prev,
         view: normalized,
@@ -77,6 +80,50 @@ export function NoraProvider({ children }) {
     toast('Loaded 10 sample disputes into localStorage.');
   }, [toast]);
 
+  const importSampleDisputes = useCallback((mode) => {
+    const batch = buildTenSampleDisputes(state);
+    let imported = [];
+    if (mode === 'l2_rules') {
+      imported = batch
+        .filter(c => evalRule(c, state.l2Threshold, null, state).queue === 'L2')
+        .map(c => ({ ...c, manualQueue: null, l1Reviewed: false }));
+    } else if (mode === 'l2_from_l1') {
+      imported = batch.slice(0, 4).map(c => ({
+        ...c,
+        manualQueue: 'L2',
+        l1Reviewed: true,
+        l1Review: {
+          actor: ROLE_SHORT.L1,
+          at: 'Just now',
+          checks: ['bank_snap', 'txn_details', 'cat_amt', 'evidence', 'risk_tone'],
+          ask: 'approve_draft',
+          notes: 'Imported as L1-escalated case awaiting L2 manager review.',
+          divergedFromAi: false,
+          aiDraftBaseline: c.draft || ''
+        }
+      }));
+    } else {
+      // l1_all: do not auto-filter; L1 reviews and sends to L2 manually
+      imported = batch;
+    }
+    if (!imported.length) {
+      toast('No matching disputes to import for the active ruleset.');
+      return;
+    }
+    setState(prev => ({
+      ...prev,
+      cases: [...imported, ...prev.cases],
+      activeCaseId: imported[0]?.id || prev.activeCaseId,
+      agentCaseId: imported[0]?.id || prev.agentCaseId,
+      qBucket: 'all',
+      qConsoleTab: 'todo',
+      qFilter: 'all'
+    }));
+    if (mode === 'l2_rules') toast(`Imported ${imported.length} rule-assigned L2 disputes.`);
+    else if (mode === 'l2_from_l1') toast(`Imported ${imported.length} L1-escalated disputes into L2 queue.`);
+    else toast(`Imported ${imported.length} disputes into queue.`);
+  }, [state, toast]);
+
   const resetWorkspaceData = useCallback(() => {
     setState(prev => {
       if (prev.role !== 'RULES') return prev;
@@ -101,7 +148,7 @@ export function NoraProvider({ children }) {
       ...prev,
       role: r,
       loggedIn: true,
-      view: 'dashboard'
+      view: r === 'RULES' ? 'rules' : 'dashboard'
     }));
     toast(`Signed in as ${ROLE_SHORT[r] || r}`);
   }, [toast]);
@@ -195,7 +242,6 @@ export function NoraProvider({ children }) {
   }, [state, toast]);
 
   const finishHandoff = useCallback((id, mode, ratingOverride) => {
-    const rating = ratingOverride ?? state.handoffRating;
     setModal(null);
     setState(prev => ({
       ...prev,
@@ -203,7 +249,7 @@ export function NoraProvider({ children }) {
       cases: prev.cases.map(c => {
         if (c.id !== id) return c;
         if (mode === 'accept') {
-          return { ...c, status: 'delivered', rating: rating || 5 };
+          return { ...c, status: 'delivered', rating: ratingOverride ?? c.rating ?? null };
         }
         if (mode === 'reject') {
           const nextVer = c.version + 1;
@@ -216,7 +262,7 @@ export function NoraProvider({ children }) {
             status: 'open',
             manualQueue: 'L2',
             claimedBy: null,
-            rating: rating || 1,
+            rating: ratingOverride ?? c.rating ?? null,
             v2Summary: `Account rejected v${nextVer - 1} resolution. Re-run through 4-stage workflow and escalated to human L2 operator.`,
             draft
           };
@@ -224,10 +270,10 @@ export function NoraProvider({ children }) {
         return { ...c, status: 'crm_handback' };
       })
     }));
-    if (mode === 'accept') toast(`${id} delivered via CRM with ${rating || 5}★ customer rating.`);
+    if (mode === 'accept') toast(`${id} delivered via CRM. Awaiting CRM feedback rating.`);
     else if (mode === 'reject') toast(`${id} rejected → Reopened (L2).`);
     else toast(`${id} queued in CRM Handback.`);
-  }, [state.handoffRating, toast]);
+  }, [toast]);
 
   const markAwaiting = useCallback((id) => {
     const c = state.cases.find(x => x.id === id);
@@ -613,6 +659,7 @@ export function NoraProvider({ children }) {
     runIngestSequence,
     finishIngestOverlay,
     loadSampleDisputes,
+    importSampleDisputes,
     resetWorkspaceData,
     selectRuleset,
     updateDraftParam,

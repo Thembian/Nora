@@ -1,3 +1,8 @@
+export const PARTNER_BRAND = {
+  name: 'Thembian',
+  alt: 'Thembian — Built on trust. Measured on impact.'
+};
+
 export const ROLE_NAMES = {
   L1: 'Sam Rivera (L1 Analyst)',
   L2: 'Priya Nair (L2 Manager)',
@@ -22,6 +27,7 @@ export const SENTIMENT_SCALE = [
 
 export const L1_CHECKS = [
   { id: 'bank_snap', label: 'Verified claim against CRM reconciliation signal', hint: 'Check whether the bank’s CRM record matches the customer’s story, or if a discrepancy is flagged.' },
+  { id: 'txn_details', label: 'Checked transaction details', hint: 'Confirm the referenced transaction date, merchant or counterparty, and posting status in the upstream CRM record.' },
   { id: 'cat_amt', label: 'Confirmed dispute category, currency, and amount', hint: 'Make sure NORA picked up the right dispute type, currency, and dollar amount from the message.' },
   { id: 'evidence', label: 'Checked attachment / supporting evidence completeness', hint: 'Confirm whether required proof (receipt, photo, statement) is attached or still missing.' },
   { id: 'risk_tone', label: 'Reviewed sentiment, legal, and reputational risk', hint: 'Verify whether the customer is angry, threatening a regulator/lawyer, or threatening public posts.' }

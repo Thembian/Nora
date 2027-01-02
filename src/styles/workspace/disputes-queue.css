@@ -100,17 +100,33 @@
   padding: 0 14px;
   border: 1px solid var(--navy-900, #01143F);
   border-radius: 9px;
-  background: var(--navy-900, #01143F);
+  background: linear-gradient(180deg, #0A2F86 0%, var(--navy-900, #01143F) 100%);
   color: #FFFFFF;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
+  box-shadow: var(--btn-shadow-pri);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
 }
 
 .q-ingest-btn:hover {
-  background: var(--navy-700, #022169);
-  border-color: var(--navy-700, #022169);
+  filter: brightness(1.08);
+}
+
+.q-ingest-btn:active {
+  transform: translateY(2px);
+  box-shadow: var(--btn-shadow-pri-press);
+}
+
+.q-ingest-btn.amb {
+  border-color: #D88A1E;
+  background: linear-gradient(180deg, #FFBE6E 0%, var(--amber, #FFAB4C) 100%);
+  color: var(--navy-900, #01143F);
+  box-shadow: var(--btn-shadow-amb);
+}
+
+.q-ingest-btn.amb:active {
+  box-shadow: var(--btn-shadow-amb-press);
 }
 
 .q-ingest-btn:focus-visible {
@@ -582,22 +598,31 @@
   align-items: center;
   gap: 5px;
   height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  padding: 0 13px;
+  border: 1px solid var(--navy-900, #01143F);
   border-radius: var(--radius-control, 9px);
-  background: var(--surface);
-  color: var(--navy-900, #01143F);
+  background: linear-gradient(180deg, #0A2F86 0%, var(--navy-900, #01143F) 100%);
+  color: #FFFFFF;
   font-size: var(--text-ui);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+  box-shadow: var(--btn-shadow-pri);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
 }
 
 .q-open-btn:hover {
-  background: var(--navy-900, #01143F);
-  border-color: var(--navy-900, #01143F);
-  color: #FFFFFF;
+  filter: brightness(1.08);
+}
+
+.q-open-btn:active {
+  transform: translateY(2px);
+  box-shadow: var(--btn-shadow-pri-press);
+}
+
+.q-open-btn:focus-visible {
+  outline: 2px solid var(--orange-500, #FFAB4C);
+  outline-offset: 2px;
 }
 
 .q-empty {
@@ -610,14 +635,21 @@
 .q-empty-btn {
   margin-left: 10px;
   height: 32px;
-  padding: 0 12px;
-  border: 0;
+  padding: 0 13px;
+  border: 1px solid var(--navy-900, #01143F);
   border-radius: 8px;
-  background: var(--navy-900, #01143F);
+  background: linear-gradient(180deg, #0A2F86 0%, var(--navy-900, #01143F) 100%);
   color: #FFFFFF;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--btn-shadow-pri);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
+}
+
+.q-empty-btn:active {
+  transform: translateY(2px);
+  box-shadow: var(--btn-shadow-pri-press);
 }
 
 @media (prefers-reduced-motion: reduce) {

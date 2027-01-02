@@ -11,6 +11,7 @@ import { RulesPolicy } from '../rules/RulesPolicy.jsx';
 import { CaseWorkspace } from '../workspace/CaseWorkspace.jsx';
 import { ModalHost } from './Modals.jsx';
 import { Sidebar } from './Sidebar.jsx';
+import { PartnerLogo } from '../shared/PartnerLogo.jsx';
 
 export function AppShell() {
   const {
@@ -86,6 +87,11 @@ export function AppShell() {
                   >
                     <HelpCircle size={16} strokeWidth={1.85} aria-hidden="true" />
                   </button>
+                  <span
+                    aria-hidden="true"
+                    style={{ width: 1, height: 22, background: 'var(--border, #E2E6F0)', margin: '0 4px', flexShrink: 0 }}
+                  />
+                  <PartnerLogo height={30} variant="light" />
                 </div>
               </div>
             </div>

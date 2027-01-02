@@ -546,23 +546,36 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
+  border: 1px solid var(--navy-900, #01143F);
   border-radius: var(--radius-control, 9px);
-  background: var(--navy-900, #01143F);
+  background: linear-gradient(180deg, #0A2F86 0%, var(--navy-900, #01143F) 100%);
   color: #FFFFFF;
   font-size: var(--text-body);
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease;
+  box-shadow: var(--btn-shadow-pri);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
 }
 
 .cw-primary-btn:hover:not(:disabled) {
-  background: var(--navy-700, #022169);
+  filter: brightness(1.08);
+}
+
+.cw-primary-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: var(--btn-shadow-pri-press);
+}
+
+.cw-primary-btn:focus-visible {
+  outline: 2px solid var(--amber, #FFAB4C);
+  outline-offset: 2px;
 }
 
 .cw-primary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .cw-cta-note {
@@ -582,47 +595,66 @@
 
 .cw-sec-btn {
   height: 32px;
-  padding: 0 11px;
-  border: 1px solid var(--border);
+  padding: 0 12px;
+  border: 1px solid var(--blue-bd);
   border-radius: var(--radius-control, 9px);
-  background: var(--surface);
-  color: var(--ink-2);
+  background: linear-gradient(180deg, #F5F8FF 0%, #E5EEFF 100%);
+  color: var(--navy);
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  box-shadow: var(--btn-shadow-sec);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
 }
 
 .cw-sec-btn:hover:not(:disabled) {
-  background: var(--surface-2, #EEF1F6);
-  border-color: var(--border-strong);
-  color: var(--navy-900, #01143F);
+  filter: brightness(1.03);
+}
+
+.cw-sec-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: var(--btn-shadow-sec-press);
+}
+
+.cw-sec-btn:focus-visible {
+  outline: 2px solid var(--amber, #FFAB4C);
+  outline-offset: 2px;
 }
 
 .cw-sec-btn.bad {
   color: var(--bad);
-  border-color: var(--bad-bd);
-  background: var(--bad-bg);
+  border-color: #FCA5A5;
+  background: linear-gradient(180deg, #FFF5F5 0%, #FEE2E2 100%);
+  box-shadow: var(--btn-shadow-bad);
+}
+
+.cw-sec-btn.bad:active:not(:disabled) {
+  box-shadow: var(--btn-shadow-bad-press);
 }
 
 .cw-sec-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .cw-proof-btn {
   width: 100%;
-  height: 36px;
-  border: 1px solid var(--ok-bd);
+  height: 38px;
+  border: 1px solid #065F46;
   border-radius: 9px;
-  background: var(--ok-bg);
-  color: var(--ok);
+  background: linear-gradient(180deg, #059669 0%, var(--ok) 100%);
+  color: #FFFFFF;
   font-size: var(--text-ui);
   font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--btn-shadow-ok);
+  transition: filter 120ms ease, box-shadow 100ms ease, transform 80ms ease;
 }
 
-.cw-proof-btn:hover { background: #D1FAE5; }
+.cw-proof-btn:hover { filter: brightness(1.06); }
+.cw-proof-btn:active { transform: translateY(2px); box-shadow: var(--btn-shadow-ok-press); }
 
 /* Preserved legacy step helpers */
 .step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 14px; display: flex; align-items: center; gap: 10px; cursor: pointer; transition: all .12s; text-align: left; }

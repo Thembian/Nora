@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ShieldCheck, Star } from 'lucide-react';
+import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import noraHorizontalDark from '../../assets/brand/horizontal-dark.svg';
 import noraHorizontalLight from '../../assets/brand/horizontal-light.svg';
 import { buildDraft } from '../../data/sampleDisputes.js';
@@ -7,13 +7,10 @@ import { getRulesetById } from '../../engine/rulesEngine.js';
 import { useNora } from '../../state/NoraContext.jsx';
 import { money } from '../../utils/format.js';
 
-const CSAT_LABELS = { 1: 'Poor', 2: 'Fair', 3: 'Okay', 4: 'Good', 5: 'Excellent' };
-
 function HandoffModal({ caseId }) {
-  const { state, patchState, finishHandoff } = useNora();
+  const { state, finishHandoff } = useNora();
   const c = state.cases.find(x => x.id === caseId);
   if (!c) return null;
-  const rating = state.handoffRating || 5;
 
   return (
     <div
@@ -74,7 +71,7 @@ function HandoffModal({ caseId }) {
         {/* Body */}
         <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: '#475569' }}>
-            Approved for delivery via Northbridge CRM. Record optional customer closure feedback before queuing.
+            Approved for delivery via Northbridge CRM. Customer closure ratings are recorded in the CRM and synced back to NORA to score effectiveness.
           </p>
 
           {/* Clean reply preview well */}
@@ -85,58 +82,6 @@ function HandoffModal({ caseId }) {
             </div>
             <div style={{ padding: '11px 13px', fontSize: 12.5, lineHeight: 1.55, color: '#0F172A', maxHeight: 132, overflowY: 'auto', whiteSpace: 'pre-wrap', background: '#FFFFFF' }}>
               {c.draft}
-            </div>
-          </div>
-
-          {/* Modern CSAT rating tray */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#01143F' }}>Customer closure rating (CSAT)</span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
-                {rating} / 5 · {CSAT_LABELS[rating]}
-              </span>
-            </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, 1fr)',
-                gap: 6,
-                padding: 5,
-                borderRadius: 12,
-                background: 'linear-gradient(180deg, rgba(220, 228, 240, 0.65), rgba(235, 240, 248, 0.78))',
-                border: '1px solid #C5CFE0'
-              }}
-            >
-              {[1, 2, 3, 4, 5].map(n => {
-                const active = rating >= n;
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`Rate ${n} out of 5`}
-                    onClick={() => patchState({ handoffRating: n })}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 4,
-                      height: 36,
-                      borderRadius: 'var(--radius-control, 9px)',
-                      border: active ? '1px solid rgba(100, 116, 139, 0.4)' : '1px solid rgba(148, 163, 184, 0.25)',
-                      background: active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.5)',
-                      color: active ? '#D97706' : '#64748B',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      boxShadow: active ? '0 2px 6px rgba(1, 20, 63, 0.08)' : 'none',
-                      fontVariantNumeric: 'tabular-nums'
-                    }}
-                  >
-                    <Star size={14} fill={active ? '#FFAB4C' : 'none'} strokeWidth={2} aria-hidden="true" />
-                    <span style={{ color: active ? '#01143F' : '#64748B' }}>{n}</span>
-                  </button>
-                );
-              })}
             </div>
           </div>
         </div>
@@ -156,18 +101,8 @@ function HandoffModal({ caseId }) {
         >
           <button
             type="button"
+            className="btn"
             onClick={() => finishHandoff(c.id, 'queue_only')}
-            style={{
-              height: 38,
-              padding: '0 14px',
-              border: '1px solid #CBD5E1',
-              borderRadius: 'var(--radius-control, 9px)',
-              background: '#FFFFFF',
-              color: '#334155',
-              fontSize: 12.5,
-              fontWeight: 600,
-              cursor: 'pointer'
-            }}
           >
             Queue only
           </button>
@@ -175,35 +110,15 @@ function HandoffModal({ caseId }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
+              className="btn bad"
               onClick={() => finishHandoff(c.id, 'reject')}
-              style={{
-                height: 38,
-                padding: '0 14px',
-                border: '1px solid #FCA5A5',
-                borderRadius: 'var(--radius-control, 9px)',
-                background: '#FFFFFF',
-                color: '#B91C1C',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
             >
               Reject (v2)
             </button>
             <button
               type="button"
+              className="btn pri"
               onClick={() => finishHandoff(c.id, 'accept')}
-              style={{
-                height: 38,
-                padding: '0 16px',
-                border: 0,
-                borderRadius: 'var(--radius-control, 9px)',
-                background: '#01143F',
-                color: '#FFFFFF',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
             >
               Accept &amp; deliver
             </button>
