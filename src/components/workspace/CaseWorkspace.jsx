@@ -1070,22 +1070,8 @@ export function CaseWorkspace() {
                 </p>
                 <button
                   type="button"
+                  className="cw-primary-btn"
                   onClick={() => recordCustomerEvidence(c.id)}
-                  style={{
-                    width: '100%',
-                    height: 44,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    border: 0,
-                    borderRadius: 'var(--radius-control, 9px)',
-                    background: '#01143F',
-                    color: '#FFFFFF',
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
                 >
                   <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
                   <span>Mark customer proof received</span>
@@ -1094,8 +1080,8 @@ export function CaseWorkspace() {
                   <span style={{ color: '#64748B' }}>Missing: <b style={{ color: '#0F172A' }}>{c.missingEvidence?.[0] || 'Supporting proof'}</b></span>
                   <button
                     type="button"
+                    className="cw-sec-btn"
                     onClick={() => flagTechException(c.id)}
-                    style={{ border: 0, background: 'transparent', padding: 0, color: '#64748B', fontSize: 12, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
                   >
                     Report AI error
                   </button>
@@ -1409,12 +1395,8 @@ export function CaseWorkspace() {
                     {state.role === 'TECH' && c.status === 'tech_exception' ? (
                       <button
                         type="button"
+                        className="cw-primary-btn"
                         onClick={() => resolveTechException(c.id)}
-                        style={{
-                          width: '100%', height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                          border: 0, borderRadius: 'var(--radius-control, 9px)', background: '#01143F', color: '#FFFFFF',
-                          fontSize: 13.5, fontWeight: 600, cursor: 'pointer'
-                        }}
                       >
                         <span>Resolve Nora Issue &amp; Re-Queue</span>
                         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
@@ -1424,6 +1406,7 @@ export function CaseWorkspace() {
                         type="button"
                         className="cw-primary-btn"
                         disabled={!perm.ok}
+                        title={!perm.ok ? perm.reason : undefined}
                         onClick={() => escalateHuman(c.id, 'L2', draft, l1Notes, l1DraftChecks, l1DraftAsk)}
                       >
                         <span>Send to Manager</span>
@@ -1434,6 +1417,7 @@ export function CaseWorkspace() {
                         type="button"
                         className="cw-primary-btn"
                         disabled={!canApproveHandback}
+                        title={!perm.ok ? perm.reason : ambigPending ? 'Choose a policy option above before approving.' : undefined}
                         onClick={() => approveToHandback(c.id, draft, l1Notes)}
                       >
                         <span>{approveLbl}</span>
@@ -1451,6 +1435,7 @@ export function CaseWorkspace() {
                           type="button"
                           className="cw-sec-btn"
                           disabled={!perm.ok}
+                          title={!perm.ok ? perm.reason : undefined}
                           onClick={() => markAwaiting(c.id)}
                         >
                           Ask for proof ({state.timeoutDays}d)
@@ -1459,6 +1444,7 @@ export function CaseWorkspace() {
                           type="button"
                           className="cw-sec-btn"
                           disabled={!perm.ok}
+                          title={!perm.ok ? perm.reason : undefined}
                           onClick={() => parkCase(c.id, l1Notes)}
                         >
                           Hold for later
@@ -1470,6 +1456,7 @@ export function CaseWorkspace() {
                           type="button"
                           className="cw-sec-btn"
                           disabled={!perm.ok}
+                          title={!perm.ok ? perm.reason : undefined}
                           onClick={() => returnToL1(c.id)}
                         >
                           Send back to L1
@@ -1478,6 +1465,7 @@ export function CaseWorkspace() {
                           type="button"
                           className="cw-sec-btn bad"
                           disabled={!perm.ok}
+                          title={!perm.ok ? perm.reason : undefined}
                           onClick={() => escalateHuman(c.id, 'Senior', draft, l1Notes, l1DraftChecks, l1DraftAsk)}
                         >
                           Escalate to Senior

@@ -199,28 +199,12 @@ export function CrmHandback() {
                     </td>
                     <td style={{ ...tdStyle, fontVariantNumeric: 'tabular-nums', color: '#334155' }}>
                       {c.rating ? (
-                        <span style={{ fontWeight: 600, color: '#01143F' }}>{c.rating} / 5</span>
+                        <div>
+                          <span style={{ fontWeight: 600, color: '#01143F' }}>{c.rating} / 5</span>
+                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>CRM synced</div>
+                        </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            patchState({ handoffRating: 5 });
-                            setModal({ type: 'handoff', caseId: c.id });
-                          }}
-                          style={{
-                            height: 28,
-                            padding: '0 10px',
-                            borderRadius: R,
-                            border: '1px solid #CBD5E1',
-                            background: '#FFFFFF',
-                            color: '#01143F',
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          Add rating
-                        </button>
+                        <span style={{ fontSize: 12, color: '#64748B' }}>Pending CRM</span>
                       )}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'right' }}>

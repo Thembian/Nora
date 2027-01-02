@@ -18,6 +18,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Star,
   Table,
   Users
 } from 'lucide-react';
@@ -333,7 +334,10 @@ export function Sidebar() {
             </div>
             <div className="rail-stat-row">
               <span>Avg CSAT</span>
-              <b className="mono">{avgCsat}★</b>
+              <b className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {avgCsat}
+                <Star size={12} fill="#FFAB4C" color="#FFAB4C" strokeWidth={1.8} aria-hidden="true" />
+              </b>
             </div>
             <div className="rail-stat-row">
               <span>Reopened (v2)</span>
@@ -378,7 +382,16 @@ export function Sidebar() {
           <div className="rail-sec-label">CRM effectiveness</div>
           <div className="rail-stat-row">
             <span>Avg CSAT</span>
-            <b className="mono">{avgCsat === '—' ? '—' : `${avgCsat}★`}</b>
+            <b className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {avgCsat === '—' ? (
+                '—'
+              ) : (
+                <>
+                  {avgCsat}
+                  <Star size={12} fill="#FFAB4C" color="#FFAB4C" strokeWidth={1.8} aria-hidden="true" />
+                </>
+              )}
+            </b>
           </div>
           <div className="rail-stat-row">
             <span>Rated cases</span>

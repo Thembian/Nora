@@ -53,6 +53,7 @@ export function loadWorkspaceState() {
     selectedCategoryId: 'default',
     selectedRulesetId: 'RS-2026-001',
     ruleViewMode: 'truth_table',
+    intakeTab: 'data',
     clockOffsetMins: 0,
     cases: [],
     handoffRating: 0,
@@ -116,6 +117,7 @@ export function saveWorkspaceState(state) {
       selectedCategoryId: state.selectedCategoryId,
       selectedRulesetId: state.selectedRulesetId,
       ruleViewMode: state.ruleViewMode,
+      intakeTab: state.intakeTab || 'data',
       clockOffsetMins: state.clockOffsetMins,
       cases: state.cases
     }));

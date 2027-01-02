@@ -1,7 +1,7 @@
 # Graph Report - Nora  (2027-01-02)
 
 ## Corpus Check
-- 33 files · ~45,825 words
+- 33 files · ~46,312 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: .css 18, (none) 3, .ico 1)
 - WARNING: 22 of 75 files seen (29%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2616187a`
+- Built from commit: `5145fb8f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -40,16 +40,16 @@
 10. `getSentiment()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `CrmIntake()` --calls--> `classifyBucket()`  [EXTRACTED]
-  src/components/intake/CrmIntake.jsx → src/engine/rulesEngine.js
-- `CrmIntake()` --calls--> `evalRule()`  [EXTRACTED]
-  src/components/intake/CrmIntake.jsx → src/engine/rulesEngine.js
-- `CrmIntake()` --calls--> `useNora()`  [EXTRACTED]
-  src/components/intake/CrmIntake.jsx → src/state/NoraContext.jsx
-- `CrmIntake()` --calls--> `money()`  [EXTRACTED]
-  src/components/intake/CrmIntake.jsx → src/utils/format.js
 - `Sidebar()` --calls--> `classifyBucket()`  [EXTRACTED]
   src/components/layout/Sidebar.jsx → src/engine/rulesEngine.js
+- `Sidebar()` --calls--> `effectiveQueue()`  [EXTRACTED]
+  src/components/layout/Sidebar.jsx → src/engine/rulesEngine.js
+- `Sidebar()` --calls--> `useNora()`  [EXTRACTED]
+  src/components/layout/Sidebar.jsx → src/state/NoraContext.jsx
+- `CrmHandback()` --calls--> `money()`  [EXTRACTED]
+  src/components/handback/CrmHandback.jsx → src/utils/format.js
+- `AppShell()` --calls--> `CrmHandback()`  [EXTRACTED]
+  src/components/layout/AppShell.jsx → src/components/handback/CrmHandback.jsx
 
 ## Import Cycles
 - None detected.

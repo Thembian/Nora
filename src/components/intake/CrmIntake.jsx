@@ -17,11 +17,10 @@ export function CrmIntake() {
   const [showPreview, setShowPreview] = useState(false);
   const [expandedPreviewId, setExpandedPreviewId] = useState(null);
   const [hasCustomLogo, setHasCustomLogo] = useState(() => Boolean(readStoredPartnerLogo()));
+  const [logoDragActive, setLogoDragActive] = useState(false);
   const logoInputRef = useRef(null);
 
-  const handleLogoUpload = e => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const processLogoFile = file => {
     if (!file) return;
     if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) {
       toast('Please upload a PNG, JPG, WebP, or SVG image.');
@@ -43,6 +42,18 @@ export function CrmIntake() {
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleLogoUpload = e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    processLogoFile(file);
+  };
+
+  const handleLogoDrop = e => {
+    e.preventDefault();
+    setLogoDragActive(false);
+    processLogoFile(e.dataTransfer?.files?.[0]);
   };
 
   const handleLogoReset = () => {
@@ -96,66 +107,92 @@ export function CrmIntake() {
 
         <section
           style={{
-            padding: 20,
+            padding: 22,
             borderRadius: 14,
             background: '#FFFFFF',
             border: '1px solid #E2E6F0',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            flexWrap: 'wrap'
+            flexDirection: 'column',
+            gap: 18
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <div
-              style={{
-                padding: 8,
-                borderRadius: 10,
-                border: '1px solid #E2E6F0',
-                background: '#F8FAFC',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <PartnerLogo height={38} variant="light" />
-            </div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#01143F' }}>
-                Partner logo
-              </h3>
-              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#5B677A' }}>
-                Shown on the login screen and topbar. Saved in this browser (max 500 KB · PNG, JPG, WebP, or SVG).
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#01143F' }}>
+                  Partner logo
+                </h3>
+                <span className={`badge ${hasCustomLogo ? 'b-ok' : 'b-blue'}`}>
+                  {hasCustomLogo ? 'Custom active' : 'Default · Thembian'}
+                </span>
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#5B677A' }}>
+                Drag &amp; drop an image below or click Upload. Saved in this browser (max 500 KB · PNG, JPG, WebP, or SVG).
               </p>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={handleLogoUpload}
+                style={{ display: 'none' }}
+              />
+              <button
+                type="button"
+                className="btn pri"
+                onClick={() => logoInputRef.current?.click()}
+              >
+                <Upload size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Upload logo</span>
+              </button>
+              {hasCustomLogo && (
+                <button
+                  type="button"
+                  className="btn bad"
+                  onClick={handleLogoReset}
+                >
+                  Reset to Thembian
+                </button>
+              )}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              onChange={handleLogoUpload}
-              style={{ display: 'none' }}
-            />
-            <button
-              type="button"
-              className="btn pri"
-              onClick={() => logoInputRef.current?.click()}
-            >
-              <Upload size={14} strokeWidth={2} aria-hidden="true" />
-              <span>Upload logo</span>
-            </button>
-            {hasCustomLogo && (
-              <button
-                type="button"
-                className="btn bad"
-                onClick={handleLogoReset}
-              >
-                Reset to Thembian
-              </button>
-            )}
+          <div
+            onDragOver={e => { e.preventDefault(); setLogoDragActive(true); }}
+            onDragLeave={() => setLogoDragActive(false)}
+            onDrop={handleLogoDrop}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: 14,
+              padding: 16,
+              borderRadius: 12,
+              border: logoDragActive ? '2px dashed #022169' : '1.5px dashed #CBD5E1',
+              background: logoDragActive ? '#EFF4FF' : '#F8FAFC',
+              transition: 'border-color 140ms ease, background 140ms ease'
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B' }}>
+                Topbar preview (Light)
+              </span>
+              <div style={{ height: 68, padding: '0 18px', borderRadius: 10, border: '1px solid #E2E6F0', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Workspace</span>
+                <PartnerLogo height={32} variant="light" />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B' }}>
+                Login preview (Dark)
+              </span>
+              <div style={{ height: 68, padding: '0 18px', borderRadius: 10, border: '1px solid #0A2558', background: '#01143F', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: '#FFFFFF', letterSpacing: '-0.02em' }}>nora<span style={{ color: '#FFAB4C' }}>.</span></span>
+                <PartnerLogo height={30} variant="dark" />
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -240,21 +277,8 @@ export function CrmIntake() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
+                className="btn"
                 onClick={() => setShowPreview(prev => !prev)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  height: 40,
-                  padding: '0 14px',
-                  border: '1px solid #D8DEE9',
-                  borderRadius: 'var(--radius-control, 9px)',
-                  background: showPreview ? '#F1F5F9' : '#FFFFFF',
-                  color: '#01143F',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
               >
                 {showPreview ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
                 <span>{showPreview ? 'Hide preview' : 'Preview sample data'}</span>
@@ -262,21 +286,8 @@ export function CrmIntake() {
 
               <button
                 type="button"
+                className="btn pri"
                 onClick={handleLoad}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  height: 40,
-                  padding: '0 16px',
-                  border: 0,
-                  borderRadius: 'var(--radius-control, 9px)',
-                  background: '#01143F',
-                  color: '#FFFFFF',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
               >
                 <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>Load 10 sample disputes</span>

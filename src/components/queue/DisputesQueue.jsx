@@ -41,6 +41,8 @@ export function DisputesQueue() {
     if (state.qBucket !== 'all' && classifyBucket(c) !== state.qBucket) return false;
     if (state.qFilter === 'L1' && effectiveQueue(c, state) !== 'L1') return false;
     if (state.qFilter === 'L2' && effectiveQueue(c, state) !== 'L2') return false;
+    if (state.qFilter === 'l2_rules' && !(effectiveQueue(c, state) === 'L2' && !c.l1Reviewed)) return false;
+    if (state.qFilter === 'l2_from_l1' && !(effectiveQueue(c, state) === 'L2' && Boolean(c.l1Reviewed))) return false;
     if (state.qFilter === 'awaiting' && c.status !== 'awaiting_customer') return false;
     if (state.qFilter === 'v2' && c.version < 2) return false;
     if (state.qChan !== 'all' && c.channel !== state.qChan) return false;
@@ -63,7 +65,12 @@ export function DisputesQueue() {
   const pills = [
     ['all', bucketLbl, bucketPool.length],
     ...(state.role !== 'L2' ? [['L1', 'L1 Operator', cnt(c => effectiveQueue(c, state) === 'L1')]] : []),
-    ['L2', 'L2 Manager', cnt(c => effectiveQueue(c, state) === 'L2')],
+    ...(state.role === 'L2'
+      ? [
+          ['l2_rules', 'From rules', cnt(c => effectiveQueue(c, state) === 'L2' && !c.l1Reviewed)],
+          ['l2_from_l1', 'Escalated by L1', cnt(c => effectiveQueue(c, state) === 'L2' && Boolean(c.l1Reviewed))]
+        ]
+      : [['L2', 'L2 Manager', cnt(c => effectiveQueue(c, state) === 'L2')]]),
     ['awaiting', 'Awaiting', cnt(c => c.status === 'awaiting_customer')],
     ['v2', 'Reopened v2', cnt(c => c.version > 1)]
   ];

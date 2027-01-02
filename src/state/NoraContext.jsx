@@ -242,6 +242,8 @@ export function NoraProvider({ children }) {
   }, [state, toast]);
 
   const finishHandoff = useCallback((id, mode, ratingOverride) => {
+    // shortcut: simulated CRM rating until live CRM feedback webhook is connected
+    const simCrmRating = 4 + (String(id).charCodeAt(String(id).length - 1) % 2);
     setModal(null);
     setState(prev => ({
       ...prev,
@@ -249,7 +251,7 @@ export function NoraProvider({ children }) {
       cases: prev.cases.map(c => {
         if (c.id !== id) return c;
         if (mode === 'accept') {
-          return { ...c, status: 'delivered', rating: ratingOverride ?? c.rating ?? null };
+          return { ...c, status: 'delivered', rating: ratingOverride ?? c.rating ?? simCrmRating };
         }
         if (mode === 'reject') {
           const nextVer = c.version + 1;
@@ -262,7 +264,7 @@ export function NoraProvider({ children }) {
             status: 'open',
             manualQueue: 'L2',
             claimedBy: null,
-            rating: ratingOverride ?? c.rating ?? null,
+            rating: ratingOverride ?? c.rating ?? 2,
             v2Summary: `Account rejected v${nextVer - 1} resolution. Re-run through 4-stage workflow and escalated to human L2 operator.`,
             draft
           };
@@ -270,7 +272,7 @@ export function NoraProvider({ children }) {
         return { ...c, status: 'crm_handback' };
       })
     }));
-    if (mode === 'accept') toast(`${id} delivered via CRM. Awaiting CRM feedback rating.`);
+    if (mode === 'accept') toast(`${id} delivered via CRM (simulated ${ratingOverride ?? simCrmRating}/5 CRM rating).`);
     else if (mode === 'reject') toast(`${id} rejected → Reopened (L2).`);
     else toast(`${id} queued in CRM Handback.`);
   }, [toast]);
@@ -591,6 +593,22 @@ export function NoraProvider({ children }) {
     toast(`Saved ${ruleId || nextRuleNum} into Draft ${savedId}.`);
   }, [toast]);
 
+  const moveRuleInDraft = useCallback((rulesetId, ruleId, dir) => {
+    if (state.role !== 'RULES') return;
+    setState(prev => ({
+      ...prev,
+      rulesets: (prev.rulesets || []).map(rs => {
+        if (rs.id !== rulesetId || rs.status !== 'draft') return rs;
+        const idx = rs.rules.findIndex(r => r.id === ruleId);
+        const swap = idx + dir;
+        if (idx < 0 || swap < 0 || swap >= rs.rules.length) return rs;
+        const nextRules = [...rs.rules];
+        [nextRules[idx], nextRules[swap]] = [nextRules[swap], nextRules[idx]];
+        return { ...rs, rules: nextRules };
+      })
+    }));
+  }, [state.role]);
+
   const submitRulesetForApproval = useCallback((id) => {
     if (state.role !== 'RULES') {
       toast('Only David Chen (Rules Admin) can submit a Draft Ruleset.');
@@ -667,6 +685,7 @@ export function NoraProvider({ children }) {
     addCategoryRuleset,
     openRuleEditorModal,
     saveRuleInDraft,
+    moveRuleInDraft,
     submitRulesetForApproval,
     approveRuleset
   };

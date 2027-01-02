@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GitBranch, Lock, Pencil, Plus, Table } from 'lucide-react';
+import { ArrowDown, ArrowUp, GitBranch, Lock, Pencil, Plus, Table } from 'lucide-react';
 import {
   buildRuleTrace,
   evalRule,
@@ -26,6 +26,7 @@ export function RulesPolicy() {
     updateCategoryRuleset,
     addCategoryRuleset,
     openRuleEditorModal,
+    moveRuleInDraft,
     submitRulesetForApproval
   } = useNora();
 
@@ -128,6 +129,42 @@ export function RulesPolicy() {
           </div>
         )}
       </div>
+
+      {/* Draft Edit Banner */}
+      {isAdmin && rs.status === 'draft' && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '12px 18px',
+            borderRadius: 12,
+            border: '1px solid #F3D9A4',
+            background: '#FFF8EB',
+            color: '#7C4300',
+            fontSize: 13
+          }}
+        >
+          <div>
+            <b>Editing Draft {rs.id}</b>
+            <span style={{ marginLeft: 8, color: '#92400E' }}>
+              {diff === 0
+                ? 'No shift in open L2 queue vs. active ruleset.'
+                : `${diff > 0 ? `+${diff}` : diff} open case${Math.abs(diff) === 1 ? '' : 's'} shifted to L2 vs. active ruleset.`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn amb sm"
+            onClick={() => submitRulesetForApproval(rs.id)}
+          >
+            Submit for L2 approval →
+          </button>
+        </div>
+      )}
 
       {/* Unified Policy Scope + Thresholds Sheet */}
       <section
@@ -631,7 +668,7 @@ export function RulesPolicy() {
                   key={r.id}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: canEditRows ? '44px minmax(0, 1.5fr) 150px minmax(0, 1fr) 104px' : '44px minmax(0, 1.5fr) 150px minmax(0, 1fr)',
+                    gridTemplateColumns: canEditRows ? '44px minmax(0, 1.5fr) 150px minmax(0, 1fr) 168px' : '44px minmax(0, 1.5fr) 150px minmax(0, 1fr)',
                     alignItems: 'center',
                     gap: 16,
                     padding: '15px 0',
@@ -680,7 +717,33 @@ export function RulesPolicy() {
                   </div>
 
                   {canEditRows && (
-                    <div style={{ textAlign: 'right' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                      {rs.status === 'draft' && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-label={`Move ${r.name} up`}
+                            title="Move up in priority"
+                            disabled={idx === 0}
+                            onClick={() => moveRuleInDraft(rs.id, r.id, -1)}
+                            style={{ padding: '5px 7px' }}
+                          >
+                            <ArrowUp size={13} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-label={`Move ${r.name} down`}
+                            title="Move down in priority"
+                            disabled={idx === rs.rules.length - 1}
+                            onClick={() => moveRuleInDraft(rs.id, r.id, 1)}
+                            style={{ padding: '5px 7px' }}
+                          >
+                            <ArrowDown size={13} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         className="btn sm"
